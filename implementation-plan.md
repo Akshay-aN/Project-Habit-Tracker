@@ -31,9 +31,9 @@ Based on `project-scope.md` and `tech-stack.md`. Each phase ends with something 
 18. ✅ Show streaks on the Today and grid screens; build the Badges page.
 19. ✅ Celebration pop-up driven by `seenBadges`, with no pop-up on first run.
 
-## Phase 5: Stats
-20. Stats endpoint: completion %, current and best streak, weekly and monthly trends.
-21. Stats page with Recharts charts.
+## Phase 5: Stats (done)
+20. ✅ Stats endpoint: completion %, current and best streak, weekly and monthly trends.
+21. ✅ Stats page with weekly and monthly trend charts (hand-made SVG, not Recharts; see tech-stack.md).
 
 ## Phase 6: Admin
 22. User Management: list, add, edit, deactivate (ends their sessions), delete, reset password, change role.

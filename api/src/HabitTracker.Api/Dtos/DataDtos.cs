@@ -46,3 +46,14 @@ public record BadgeDto(string Id, string Group, bool Earned, double Progress);
 /// </summary>
 public record ProgressDto(
     string Today, int TotalTicks, int PerfectDays, StreakDto PerfectStreak, List<HabitStreakDto> Habits, List<BadgeDto> Badges);
+
+/// <summary>Ticks on scheduled days out of scheduled days, up to today. Completion is null when nothing was scheduled.</summary>
+public record TallyDto(int Done, int Scheduled, double? Completion);
+
+/// <summary>One habit's numbers: completion since it started, this month, and its streaks.</summary>
+public record HabitStatsDto(string Id, string Start, TallyDto AllTime, TallyDto ThisMonth, int CurrentStreak, int BestStreak);
+
+/// <summary>A week (Monday to Sunday, start date) or month ("yyyy-MM") in a trend.</summary>
+public record PeriodDto(string Period, TallyDto Tally);
+
+public record StatsDto(string Today, TallyDto AllTime, List<HabitStatsDto> Habits, List<PeriodDto> Weeks, List<PeriodDto> Months);

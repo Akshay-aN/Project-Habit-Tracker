@@ -4,7 +4,7 @@
 // Requests that change data must also send the CSRF token in X-CSRF-TOKEN: login and register return one,
 // and GET /api/auth/csrf gives one for the current sign-in (e.g. after a page reload).
 // In development, Vite proxies /api to the API (see vite.config.ts), so the app and API share one origin.
-import type { AuthUser } from '../types.ts';
+import type { AuthUser, StatsReport } from '../types.ts';
 
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? '';
 
@@ -53,8 +53,25 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   return (await res.json()) as T;
 }
 
-export const send = <T = void>(method: string, path: string, body?: unknown): Promise<T> =>
-  request<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
+// Saves still on their way to the server. Screens that read server-side results wait for these first.
+const pending = new Set<Promise<unknown>>();
+
+export const send = <T = void>(method: string, path: string, body?: unknown): Promise<T> => {
+  const p = request<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
+  pending.add(p);
+  const done = () => pending.delete(p);
+  p.then(done, done);
+  return p;
+};
+
+/** Resolves once every save started so far has finished (whether it worked or not). */
+export const whenSaved = (): Promise<unknown> => Promise.allSettled([...pending]);
+
+/** Completion per habit and weekly/monthly trends, worked out on the server (GET /api/stats). */
+export async function fetchStats(): Promise<StatsReport> {
+  await whenSaved();
+  return request<StatsReport>('/stats');
+}
 
 async function parseError(res: Response): Promise<ApiError> {
   const text = await res.text().catch(() => '');

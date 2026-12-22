@@ -1612,3 +1612,13 @@ table.grid.compact .goal-col {
 [data-theme='dark'] .grid-streak {
   color: #fb923c;
 }
+
+/* Stats: weekly and monthly trend bars */
+.muted.small {
+  font-size: 0.85rem;
+  margin-top: -0.25rem;
+}
+.trend .bar-value {
+  font-size: 10px;
+  font-weight: 600;
+}

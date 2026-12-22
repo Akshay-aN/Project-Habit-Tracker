@@ -64,6 +64,9 @@ GET {{api}}/today
 ### 8b. Streaks and badges
 GET {{api}}/progress
 
+### 8c. Completion and trends
+GET {{api}}/stats?weeks=12&months=12
+
 ### 9. Ticks in a month
 GET {{api}}/checks?month=2026-12
 

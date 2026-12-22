@@ -96,3 +96,21 @@ export interface Repository {
   saveTimeZone(timeZone: string): Promise<void>;
   replaceAll(data: { habits: Habit[]; checks: CheckKey[]; settings: Settings }): Promise<void>;
 }
+
+/** Ticks on scheduled days out of scheduled days, up to today. completion is null when nothing was scheduled. */
+export interface Tally {
+  done: number;
+  scheduled: number;
+  completion: number | null;
+}
+
+/** GET /api/stats: rules in api/src/HabitTracker.Api/Domain/Stats.cs. */
+export interface StatsReport {
+  today: string;
+  allTime: Tally;
+  habits: { id: string; start: string; allTime: Tally; thisMonth: Tally; currentStreak: number; bestStreak: number }[];
+  /** Monday-to-Sunday weeks (start date), oldest first. */
+  weeks: { period: string; tally: Tally }[];
+  /** Months as yyyy-MM, oldest first. */
+  months: { period: string; tally: Tally }[];
+}

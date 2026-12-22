@@ -23,6 +23,12 @@ public sealed class UserClock(TimeProvider time)
             : DateOnly.FromDateTime(now.UtcDateTime);
     }
 
+    /// <summary>The calendar date of a moment in the user's time zone (UTC without one).</summary>
+    public static DateOnly DateOf(DateTimeOffset moment, string? timeZoneId) =>
+        Find(timeZoneId) is { } tz
+            ? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(moment, tz).DateTime)
+            : DateOnly.FromDateTime(moment.UtcDateTime);
+
     /// <summary>
     /// The latest date the user may tick. With a saved time zone that is their today.
     /// Without one, it is today's date at UTC+14, so a user's real today is never rejected.

@@ -82,6 +82,26 @@ Rules:
 - `earned` means the rule is met now. The app keeps a badge shown as earned once it has been seen (`seenBadges` in settings).
 - The rules match the web app's `stats.ts`; both are tested against `testdata/progress-cases.json`.
 
+## Stats
+
+`GET /stats?weeks=12&months=12` returns completion per habit and weekly/monthly trends for the user's today. `weeks` and `months` are optional (default 12, at most 52).
+
+```json
+{
+  "today": "2026-12-22",
+  "allTime": { "done": 20, "scheduled": 29, "completion": 0.69 },
+  "habits": [{ "id": "read", "start": "2026-11-24", "allTime": { … }, "thisMonth": { … }, "currentStreak": 2, "bestStreak": 5 }],
+  "weeks": [{ "period": "2026-12-21", "tally": { "done": 2, "scheduled": 2, "completion": 1 } }],
+  "months": [{ "period": "2026-12", "tally": { … } }]
+}
+```
+
+- **Completion** = ticks on scheduled days ÷ scheduled days. Ticks on unscheduled days don't count. `completion` is `null` when nothing was scheduled.
+- Only days **up to today** count, so the current week or month isn't marked down for days still to come.
+- A habit counts from its **start**: the day it was created (in the user's time zone), or its first tick if that is earlier.
+- Weeks run **Monday to Sunday**; `period` is the Monday. Lists are oldest first and end with the current week or month.
+- Deleted (archived) habits are left out.
+
 ## Settings
 
 | Method and path | What it does |
