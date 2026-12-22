@@ -1,0 +1,50 @@
+# Habit Tracker: Implementation Plan
+
+Based on `project-scope.md` and `tech-stack.md`. Each phase ends with something working and testable.
+
+## Phase 0: Foundations
+1. ✅ Review the old project; list the UI and `stats.ts` logic to reuse. See `docs/old-project-review.md`.
+2. ✅ Settle the blocking open questions: streaks on non-scheduled weekdays, Perfect Day/Week/Month with schedules, monthly goal, past-day limit, sign-up method. Decisions recorded in `project-scope.md`.
+3. ✅ Set up the repo: `/web` (React + Vite + TS) and `/api` (ASP.NET Core .NET 10), with lint/format.
+4. ✅ Add a GitHub Actions build-and-test pipeline for both projects.
+
+## Phase 1: Backend foundation and sign-in
+5. Create the EF Core models and the first SQL Server migration: Identity tables, Sessions, Habits, HabitTicks, UserSettings, PushSubscriptions.
+6. Set up ASP.NET Core Identity with the Admin and User roles; seed the first admin account.
+7. Build the database session store (`ITicketStore`), the secure cookie and a job that cleans up expired sessions.
+8. Add the endpoints: register, sign in, sign out, sign out of all devices, current user; add CSRF protection.
+
+## Phase 2: Habits and ticks API
+9. Habit endpoints: create, edit, list, archive (delete keeps the history), each with name, icon and weekday schedule.
+10. Tick endpoints: tick or untick any date (with the agreed past-day limit), and fetch a month of ticks.
+11. Work out "today" in each user's time zone; add xUnit tests.
+
+## Phase 3: Frontend core
+12. App shell: routing, Tailwind + shadcn/ui, light/dark theme, TanStack Query, sign-in and register pages.
+13. Today checklist: only the habits scheduled today; ticks show on screen instantly.
+14. Monthly grid: habits × days, non-scheduled days greyed out, past days can be ticked.
+15. Settings: add, edit and archive habits (icon picker, weekday picker).
+
+## Phase 4: Streaks and badges
+16. Port the `stats.ts` streak rules to C#; write xUnit tests matching the old project's behaviour.
+17. Add the badge rules: habit badges (3–100 days) and general badges (total ticks, Perfect Day/Week/Month).
+18. Show streaks on the Today and grid screens; build the Badges page.
+19. Celebration pop-up driven by `seenBadges`, with no pop-up on first run.
+
+## Phase 5: Stats
+20. Stats endpoint: completion %, current and best streak, weekly and monthly trends.
+21. Stats page with Recharts charts.
+
+## Phase 6: Admin
+22. User Management: list, add, edit, deactivate (ends their sessions), delete, reset password, change role.
+23. User Progress Dashboard: each user's progress and usage across all users.
+
+## Phase 7: Reminders, PWA and data
+24. Reminder-time setting; Web Push subscription; background job that sends reminders in each user's time zone.
+25. Make the app installable with `vite-plugin-pwa` (manifest, icons, offline shell).
+26. Export and import a backup file, plus a one-time import of the old project's export.
+
+## Phase 8: Hardening and release
+27. Playwright end-to-end tests of the main flows; accessibility and mobile checks.
+28. Email provider for password reset; final security review.
+29. Deploy once hosting is confirmed (HTTPS, frontend and API on one domain, production database).

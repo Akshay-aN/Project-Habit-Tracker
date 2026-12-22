@@ -1,0 +1,81 @@
+# Tech Stack
+
+See `project-scope.md` for features and requirements.
+
+## Summary
+
+| Layer | Choice |
+|---|---|
+| Frontend | React + TypeScript, built with Vite |
+| UI | Tailwind CSS + shadcn/ui |
+| Server data | TanStack Query |
+| Charts | Recharts |
+| Installable app (PWA) | `vite-plugin-pwa` |
+| Backend | ASP.NET Core Web API on .NET 10 (LTS) |
+| Data access | Entity Framework Core |
+| Database | SQL Server |
+| Authentication | ASP.NET Core Identity + cookie sign-in with sessions stored in the database |
+| Reminders | Web Push + a .NET background job |
+| Testing | Vitest (frontend), xUnit (backend), Playwright (end-to-end) |
+| CI/CD | GitHub Actions |
+| Hosting | To be confirmed |
+
+## Frontend
+- **React + TypeScript (Vite):** same as the existing project, so its UI and `src/lib/stats.ts` logic can be reused.
+- **Tailwind CSS + shadcn/ui:** ready-made components with built-in light/dark theme.
+- **TanStack Query:** caching and refetching. A tick shows on screen instantly, before the server confirms it.
+- **Recharts:** charts for the Stats page and the admin User Progress Dashboard.
+- **vite-plugin-pwa:** install to home screen, offline loading, and the service worker that push notifications need.
+
+## Backend
+- **ASP.NET Core Web API on .NET 10:** long-term support until November 2028.
+- **Entity Framework Core:** code-first models and migrations for SQL Server.
+- **Streaks and badges are calculated on the backend.** The admin dashboard needs every user's progress, and users must not be able to award themselves badges. The `stats.ts` rules are ported to C#. The frontend may run the TypeScript version for instant feedback, but the backend is the source of truth.
+
+## Database: SQL Server
+- Accessed through EF Core (`Microsoft.EntityFrameworkCore.SqlServer`).
+- Main tables:
+  - **Users, Roles, UserRoles:** from ASP.NET Core Identity
+  - **Sessions:** server-side sign-in sessions (see Authentication)
+  - **Habits:** name, icon, weekday schedule, archived flag
+  - **HabitTicks:** one row per habit per ticked date
+  - **UserSettings:** reminder time, time zone, theme, `seenBadges`
+  - **PushSubscriptions:** one per user device
+- **Ticks are stored as calendar dates** (`date` type, e.g. `2026-12-22`), not timestamps. Each user's time zone is saved, so "today", streaks and reminder times are correct for them.
+- **Deleting a habit sets its archived flag.** Its ticks are kept.
+
+## Authentication: Database Sessions
+- **ASP.NET Core Identity** manages users, password hashing, roles (`Admin`, `User`), lockout and password-reset tokens.
+- **Cookie authentication with a database session store:**
+  - On sign-in, a session row is written to the `Sessions` table in SQL Server. The browser gets only an opaque session ID in an `HttpOnly`, `Secure`, `SameSite=Lax` cookie.
+  - Built with a custom `ITicketStore` backed by EF Core, plugged into `CookieAuthenticationOptions.SessionStore`.
+  - Each request looks up the session in the database. Expired sessions are rejected and cleaned up by a background job.
+  - Sliding expiration, e.g. 14 days, renewed while the user is active.
+- **Why database sessions:** the server can end a session at any time. That supports the admin features:
+  - **Deactivate user:** set the user as locked out and delete all their sessions, so they are signed out immediately.
+  - **Change role:** delete their sessions so the new role applies at the next sign-in.
+  - **Delete user:** remove the user and their sessions.
+  - **Users can sign out of all devices.**
+- **CSRF protection:** ASP.NET Core antiforgery tokens on requests that change data, alongside `SameSite` cookies.
+- **Same origin:** serve the React app and the API from the same domain (e.g. the API serves the built frontend, or a reverse proxy routes `/api`). The cookie then works without cross-site settings.
+- **Password reset** needs an email provider (to be confirmed).
+
+## Reminders
+- Web Push (VAPID keys) sends notifications to each subscribed device.
+- A .NET background service sends each user's reminder at their chosen time in their time zone. (Hangfire can be added if jobs grow.)
+- iPhone: notifications work only after the app is installed to the home screen (iOS 16.4 or later).
+
+## Testing
+- **Vitest:** frontend components and the TypeScript streak/badge rules.
+- **xUnit:** backend services, especially the C# streak/badge rules, which must match the existing project's behaviour.
+- **Playwright:** end-to-end flows such as sign-in, ticking habits and earning a badge.
+
+## CI/CD
+- GitHub Actions: build, test and run EF Core migrations on every push. Deployment steps depend on hosting.
+
+## Migration from the Existing Project
+- The old project's Export file feeds a one-time import endpoint, so existing history comes across.
+
+## To Be Confirmed
+- Hosting (must provide HTTPS for the installable app and notifications).
+- Email provider for password reset.

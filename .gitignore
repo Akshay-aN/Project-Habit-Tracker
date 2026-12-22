@@ -1,0 +1,28 @@
+# Node / Vite
+node_modules/
+dist/
+.vite/
+*.log
+
+# .NET
+bin/
+obj/
+.vs/
+*.user
+*.suo
+TestResults/
+
+# Local databases
+*.db
+*.db-shm
+*.db-wal
+
+# Secrets and local config
+.env*
+!.env.example
+appsettings.*.local.json
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/

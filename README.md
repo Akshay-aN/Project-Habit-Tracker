@@ -1,0 +1,49 @@
+# Habit Tracker
+
+A multi-user habit tracker: a daily Today checklist, a monthly grid, streaks, badges, stats and reminders.
+
+- Scope: [project-scope.md](project-scope.md)
+- Tech stack: [tech-stack.md](tech-stack.md)
+- Plan: [implementation-plan.md](implementation-plan.md)
+- Notes on the old project: [docs/old-project-review.md](docs/old-project-review.md)
+
+## Layout
+
+```
+web/   React + TypeScript + Vite frontend (installable PWA)
+api/   ASP.NET Core (.NET 10) backend
+  src/HabitTracker.Api/          the Web API
+  tests/HabitTracker.Api.Tests/  xUnit tests
+.github/workflows/ci.yml         build, lint and test on every push and pull request
+```
+
+## Requirements
+- Node.js 24 or later
+- .NET SDK 10
+- SQL Server (LocalDB is fine). Without it, the API can use a local SQLite file:
+  `dotnet user-secrets set "Database:Provider" "Sqlite" --project api/src/HabitTracker.Api`
+
+## Frontend
+
+```
+cd web
+npm ci
+npm run dev           # dev server
+npm test              # Vitest
+npm run lint          # ESLint
+npm run format        # Prettier
+npm run build         # type-check and build to dist/
+```
+
+## Backend
+
+```
+cd api
+dotnet build HabitTracker.slnx
+dotnet test HabitTracker.slnx
+dotnet format HabitTracker.slnx
+dotnet run --project src/HabitTracker.Api
+```
+
+The API still uses Auth0 sign-in from the old project until Phase 1 replaces it with database sessions,
+so it needs `Auth0:Domain` and `Auth0:Audience` set in user secrets to start.
