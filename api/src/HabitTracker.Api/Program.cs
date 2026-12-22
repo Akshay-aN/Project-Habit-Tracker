@@ -1,8 +1,8 @@
+using HabitTracker.Api.Auth;
 using HabitTracker.Api.Data;
 using HabitTracker.Api.Domain;
 using HabitTracker.Api.Endpoints;
 using HabitTracker.Api.Infrastructure;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -23,30 +23,11 @@ builder.Services.AddDbContext<AppDb>(opt =>
         opt.UseSqlServer(builder.Configuration.GetConnectionString("Default"));
 });
 
-// Auth0 configuration.
-// Development: dotnet user-secrets set "Auth0:Domain" "<tenant>.auth0.com"
-//              dotnet user-secrets set "Auth0:Audience" "<api-identifier>"
-// Other envs:  set Auth0__Domain and Auth0__Audience environment variables.
-var auth0Domain = builder.Configuration["Auth0:Domain"];
-var auth0Audience = builder.Configuration["Auth0:Audience"];
-if (string.IsNullOrWhiteSpace(auth0Domain))
-    throw new InvalidOperationException(
-        "Auth0:Domain is not configured. Set it with 'dotnet user-secrets set \"Auth0:Domain\" \"<tenant>.auth0.com\"'.");
-if (string.IsNullOrWhiteSpace(auth0Audience))
-    throw new InvalidOperationException(
-        "Auth0:Audience is not configured. Set it with 'dotnet user-secrets set \"Auth0:Audience\" \"<api-identifier>\"'.");
-
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(opt =>
-    {
-        // Authority tells the handler where to fetch the JWKS and discovery doc.
-        opt.Authority = $"https://{auth0Domain}/";
-        opt.Audience = auth0Audience;
-        // Keep the original JWT claim names (sub, email, ...). The rest of the
-        // app reads "sub" directly via ClaimsExt.UserId().
-        opt.MapInboundClaims = false;
-    });
-
+// Sign-in: ASP.NET Core Identity with sessions stored in the database (see Auth/AuthSetup.cs).
+// The first admin account comes from Admin:Email and Admin:Password, e.g.
+//   dotnet user-secrets set "Admin:Email" "you@example.com"
+//   dotnet user-secrets set "Admin:Password" "<a strong password>"
+builder.Services.AddAppAuth(builder.Environment);
 builder.Services.AddAuthorization();
 
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
@@ -55,7 +36,9 @@ var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get
 builder.Services.AddCors(opt => opt.AddDefaultPolicy(p =>
     p.WithOrigins(allowedOrigins)
      .AllowAnyHeader()
-     .AllowAnyMethod()));
+     .AllowAnyMethod()
+     // The session cookie must be sent when the frontend runs on another port in development.
+     .AllowCredentials()));
 
 // Clock: tests swap TimeProvider for a fixed one.
 builder.Services.AddSingleton(TimeProvider.System);
@@ -86,9 +69,14 @@ using (var scope = app.Services.CreateScope())
         database.Migrate();
 }
 
+await app.SeedRolesAndAdminAsync();
+
 app.UseCors();
 app.UseAuthentication();
+app.UseCsrfProtection();
 app.UseAuthorization();
+
+app.MapGroup("/api/auth").MapAuthEndpoints();
 
 app.MapGroup("/api")
    .RequireAuthorization()

@@ -8,11 +8,11 @@ Based on `project-scope.md` and `tech-stack.md`. Each phase ends with something 
 3. ✅ Set up the repo: `/web` (React + Vite + TS) and `/api` (ASP.NET Core .NET 10), with lint/format.
 4. ✅ Add a GitHub Actions build-and-test pipeline for both projects.
 
-## Phase 1: Backend foundation and sign-in
-5. Create the EF Core models and the first SQL Server migration: Identity tables, Sessions, Habits, HabitTicks, UserSettings, PushSubscriptions.
-6. Set up ASP.NET Core Identity with the Admin and User roles; seed the first admin account.
-7. Build the database session store (`ITicketStore`), the secure cookie and a job that cleans up expired sessions.
-8. Add the endpoints: register, sign in, sign out, sign out of all devices, current user; add CSRF protection.
+## Phase 1: Backend foundation and sign-in (done)
+5. ✅ Create the EF Core models and the first SQL Server migration: Identity tables, Sessions, Habits, HabitTicks, UserSettings. (PushSubscriptions moves to Phase 7, with reminders.)
+6. ✅ Set up ASP.NET Core Identity with the Admin and User roles; seed the first admin account.
+7. ✅ Build the database session store (`ITicketStore`), the secure cookie and a job that cleans up expired sessions.
+8. ✅ Add the endpoints: register, sign in, sign out, sign out of all devices, current user; add CSRF protection.
 
 ## Phase 2: Habits and ticks API (done; see `docs/api.md`)
 9. ✅ Habit endpoints: create, edit, list, archive (delete keeps the history), each with name, icon and weekday schedule.

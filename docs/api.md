@@ -1,9 +1,32 @@
 # API Reference
 
-All endpoints are under `/api` and need a signed-in user. Errors use RFC 7807 problem details:
+All endpoints are under `/api`. Apart from `/api/auth/csrf`, `/register`, `/login` and `/logout`, they need a signed-in user (otherwise `401`).
+Try them by hand with [`api/HabitTracker.http`](../api/HabitTracker.http). Errors use RFC 7807 problem details:
 `{ "status": 400, "title": "...", "error": "...", "errors": { "field": ["..."] } }`.
 
 Dates are `yyyy-MM-dd`. Weekdays are numbers: `0` = Sunday … `6` = Saturday (same as JavaScript's `Date.getDay()`).
+
+## Sign-in
+
+Signing in sets an `ht_session` cookie (HttpOnly, SameSite=Lax, Secure in production). It holds only an encrypted
+session key; the session itself is a row in the `Sessions` table, so the server can end it at any time.
+Sessions last 14 days and are renewed while you use the app. Send requests with `credentials: 'include'`.
+
+**CSRF:** every POST, PUT, PATCH or DELETE under `/api` must send a token in the `X-CSRF-TOKEN` header, or it gets `400`.
+Get one from `GET /auth/csrf` before signing in. Register and login return a new one (`csrfToken`); use that from then on.
+After signing out, get a new one from `GET /auth/csrf`.
+
+| Method and path | What it does |
+|---|---|
+| `GET /auth/csrf` | `{ "token" }` for the `X-CSRF-TOKEN` header. |
+| `POST /auth/register` | Open sign-up. Body `{ "email", "password", "displayName"? }`. Creates a User account and signs in. `201` with `{ "user", "csrfToken" }`; `409` if the email is taken. |
+| `POST /auth/login` | Body `{ "email", "password", "rememberMe"? }`. `200` with `{ "user", "csrfToken" }`; `401` wrong email or password; `403` account locked. |
+| `POST /auth/logout` | Ends this session. |
+| `POST /auth/logout-all` | Ends every session of this user, on all devices. |
+| `GET /auth/me` | The signed-in user: `{ "id", "email", "displayName", "roles": ["User"] }`. |
+
+Passwords: at least 8 characters with a lowercase letter and a digit. Five wrong passwords lock the account for 15 minutes.
+The first admin is created at start-up from the `Admin:Email` and `Admin:Password` settings, with the Admin and User roles.
 
 ## Habits
 

@@ -1,0 +1,76 @@
+# Try the API by hand: open this file in Visual Studio, Rider or VS Code (REST Client extension)
+# and send the requests in order. Start the API first: dotnet run --project src/HabitTracker.Api
+# Cookies are kept between requests, so you stay signed in.
+
+@api = http://localhost:5050/api
+
+### 1. Get a CSRF token (needed before register or login)
+# @name csrf
+GET {{api}}/auth/csrf
+
+### 2. Register (open sign-up). Its response holds a new CSRF token.
+# @name auth
+POST {{api}}/auth/register
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrf.response.body.token}}
+
+{ "email": "you@example.com", "password": "habits2026", "displayName": "You" }
+
+### 2b. Or sign in to an existing account (use instead of 2)
+# @name auth
+POST {{api}}/auth/login
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrf.response.body.token}}
+
+{ "email": "you@example.com", "password": "habits2026" }
+
+### 3. Who am I?
+GET {{api}}/auth/me
+
+### 4. Save my time zone
+PUT {{api}}/settings/time-zone
+Content-Type: application/json
+X-CSRF-TOKEN: {{auth.response.body.csrfToken}}
+
+{ "timeZone": "Asia/Kolkata" }
+
+### 5. Create habits
+POST {{api}}/habits
+Content-Type: application/json
+X-CSRF-TOKEN: {{auth.response.body.csrfToken}}
+
+{ "id": "water", "name": "Water Intake", "emoji": "water" }
+
+###
+POST {{api}}/habits
+Content-Type: application/json
+X-CSRF-TOKEN: {{auth.response.body.csrfToken}}
+
+{ "id": "gym", "name": "Gym", "emoji": "workout", "days": [1, 3, 5] }
+
+### 6. List habits
+GET {{api}}/habits
+
+### 7. Tick a habit (change the date to today or earlier)
+PUT {{api}}/checks/water/2026-12-22
+Content-Type: application/json
+X-CSRF-TOKEN: {{auth.response.body.csrfToken}}
+
+{ "done": true }
+
+### 8. Today's checklist
+GET {{api}}/today
+
+### 9. Ticks in a month
+GET {{api}}/checks?month=2026-12
+
+### 10. Delete (archive) a habit, then list including archived
+DELETE {{api}}/habits/gym
+X-CSRF-TOKEN: {{auth.response.body.csrfToken}}
+
+###
+GET {{api}}/habits?includeArchived=true
+
+### 11. Sign out
+POST {{api}}/auth/logout
+X-CSRF-TOKEN: {{auth.response.body.csrfToken}}

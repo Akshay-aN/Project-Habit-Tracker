@@ -1,15 +1,12 @@
 // The single place the app talks to storage.
 //
-// Default: offline-first IndexedDB. To switch to the ASP.NET Core backend
-// (HabitTracker.Api), uncomment the apiRepository import and flip the export.
-// Both implement the `Repository` interface in src/types.ts — nothing else changes.
+// For now: offline-first IndexedDB. Phase 3 switches to the ASP.NET Core backend
+// (apiRepository.ts) once the app has a sign-in screen.
+// Both implement the `Repository` interface in src/types.ts.
 import { indexedDbRepository } from './indexedDb.ts';
-import { apiRepository } from './apiRepository.ts';
-import { authEnabled } from '../authConfig.ts';
 import type { BackupData, CheckKey, Habit, Repository, Settings } from '../types.ts';
 
-// Without Auth0 configured the API would reject every call, so fall back to local storage.
-export const repo: Repository = authEnabled ? apiRepository : indexedDbRepository;
+export const repo: Repository = indexedDbRepository;
 export { requestPersistentStorage } from './indexedDb.ts';
 
 export const BACKUP_APP_ID = 'habit-tracker';

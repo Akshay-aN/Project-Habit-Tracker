@@ -2,19 +2,18 @@
 // Implements the same `Repository` interface as indexedDbRepository, so the UI
 // is agnostic to which one is active — swap the export in repository.ts.
 //
-// Access tokens come from Auth0; AuthGate calls setTokenGetter() once the
-// user signs in. Until it does, requests go out without Authorization and
-// the API will respond 401 (handled by the gate).
+// Sign-in is a session cookie set by the API (POST /api/auth/login). Requests that change
+// data must also send the CSRF token from login/register (or GET /api/auth/csrf).
+// Phase 3 updates this file for the current endpoints (see docs/api.md).
 import type { Repository, StoredData, Habit, Settings, CheckKey } from '../types.ts';
 
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? 'http://localhost:5050';
 
-type TokenGetter = () => Promise<string | null>;
-let getAccessToken: TokenGetter = async () => null;
+let csrfToken: string | null = null;
 
-/** AuthGate wires the Auth0 access-token fetcher into the fetch layer. */
-export function setTokenGetter(fn: TokenGetter): void {
-  getAccessToken = fn;
+/** Called with the token from login/register, and cleared on sign-out. */
+export function setCsrfToken(token: string | null): void {
+  csrfToken = token;
 }
 
 /** Thrown on any non-2xx response. Exposes the server's ProblemDetails fields. */
@@ -30,12 +29,13 @@ export class ApiError extends Error {
 }
 
 async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = await getAccessToken().catch(() => null);
+  const changesData = (init.method ?? 'GET') !== 'GET';
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
+    credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(changesData && csrfToken ? { 'X-CSRF-TOKEN': csrfToken } : {}),
       ...(init.headers ?? {}),
     },
   });

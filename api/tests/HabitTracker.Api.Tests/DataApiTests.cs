@@ -14,7 +14,7 @@ public class DataApiTests
     public async Task Restoring_an_old_backup_turns_monthly_goals_into_every_day_habits()
     {
         using var api = new ApiFactory();
-        var c = api.ClientFor("alice");
+        var c = await api.ClientFor("alice");
 
         // Shape of a backup from the old app: habits have "goal", not "days".
         var res = await c.PutAsync("/api/data", Json("""
@@ -37,7 +37,7 @@ public class DataApiTests
     public async Task Restoring_keeps_weekdays_and_archived_habits()
     {
         using var api = new ApiFactory();
-        var c = api.ClientFor("alice");
+        var c = await api.ClientFor("alice");
 
         var res = await c.PutAsync("/api/data", Json("""
             {
@@ -57,7 +57,7 @@ public class DataApiTests
     public async Task Restoring_rejects_future_ticks_and_unknown_habits()
     {
         using var api = new ApiFactory();
-        var c = api.ClientFor("alice");
+        var c = await api.ClientFor("alice");
 
         var res = await c.PutAsync("/api/data", Json("""
             {

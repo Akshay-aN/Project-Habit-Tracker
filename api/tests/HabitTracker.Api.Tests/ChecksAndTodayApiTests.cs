@@ -11,7 +11,7 @@ public class ChecksAndTodayApiTests
 
     private static async Task<HttpClient> UserWithHabitsAsync(ApiFactory api, string? timeZone = "Europe/London")
     {
-        var c = api.ClientFor("alice");
+        var c = await api.ClientFor("alice");
         if (timeZone is not null)
             Assert.Equal(HttpStatusCode.NoContent,
                 (await c.PutAsJsonAsync("/api/settings/time-zone", new { timeZone })).StatusCode);
@@ -138,7 +138,7 @@ public class ChecksAndTodayApiTests
     public async Task Unknown_time_zones_are_rejected()
     {
         using var api = new ApiFactory();
-        var res = await api.ClientFor("alice").PutAsJsonAsync("/api/settings/time-zone", new { timeZone = "Mars/Olympus" });
+        var res = await (await api.ClientFor("alice")).PutAsJsonAsync("/api/settings/time-zone", new { timeZone = "Mars/Olympus" });
         Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
     }
 }

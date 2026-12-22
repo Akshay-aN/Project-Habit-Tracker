@@ -29,7 +29,7 @@ public class HabitsApiTests
     public async Task Create_defaults_to_every_day_and_generates_an_id()
     {
         using var api = new ApiFactory();
-        var c = api.ClientFor("alice");
+        var c = await api.ClientFor("alice");
 
         var habit = await CreateAsync(c, new { name = "  Water Intake ", emoji = "water" });
 
@@ -43,7 +43,7 @@ public class HabitsApiTests
     public async Task Create_with_weekdays_and_list_in_order()
     {
         using var api = new ApiFactory();
-        var c = api.ClientFor("alice");
+        var c = await api.ClientFor("alice");
 
         await CreateAsync(c, new { id = "gym", name = "Gym", days = new[] { 1, 3, 5 } });
         await CreateAsync(c, new { id = "read", name = "Reading" });
@@ -62,7 +62,7 @@ public class HabitsApiTests
     public async Task Create_rejects_invalid_habits(string json)
     {
         using var api = new ApiFactory();
-        var res = await api.ClientFor("alice").PostAsync("/api/habits",
+        var res = await (await api.ClientFor("alice")).PostAsync("/api/habits",
             new StringContent(json, System.Text.Encoding.UTF8, "application/json"));
         Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
     }
@@ -71,7 +71,7 @@ public class HabitsApiTests
     public async Task Create_rejects_a_duplicate_id()
     {
         using var api = new ApiFactory();
-        var c = api.ClientFor("alice");
+        var c = await api.ClientFor("alice");
         await CreateAsync(c, new { id = "gym", name = "Gym" });
 
         var res = await c.PostAsJsonAsync("/api/habits", new { id = "GYM", name = "Gym again" });
@@ -82,7 +82,7 @@ public class HabitsApiTests
     public async Task Edit_changes_only_the_fields_sent()
     {
         using var api = new ApiFactory();
-        var c = api.ClientFor("alice");
+        var c = await api.ClientFor("alice");
         await CreateAsync(c, new { id = "gym", name = "Gym", emoji = "fire" });
 
         var res = await c.PutAsJsonAsync("/api/habits/gym", new { days = new[] { 0, 6 } });
@@ -98,7 +98,7 @@ public class HabitsApiTests
     public async Task Delete_archives_the_habit_and_keeps_its_history()
     {
         using var api = new ApiFactory();
-        var c = api.ClientFor("alice");
+        var c = await api.ClientFor("alice");
         await CreateAsync(c, new { id = "gym", name = "Gym" });
         await c.TickAsync("gym", "2026-12-20");
 
@@ -116,7 +116,7 @@ public class HabitsApiTests
     public async Task Archived_habits_cannot_be_edited_or_ticked()
     {
         using var api = new ApiFactory();
-        var c = api.ClientFor("alice");
+        var c = await api.ClientFor("alice");
         await CreateAsync(c, new { id = "gym", name = "Gym" });
         await c.DeleteAsync("/api/habits/gym");
 
@@ -128,7 +128,7 @@ public class HabitsApiTests
     public async Task Reorder_sets_the_display_order()
     {
         using var api = new ApiFactory();
-        var c = api.ClientFor("alice");
+        var c = await api.ClientFor("alice");
         await CreateAsync(c, new { id = "a", name = "A" });
         await CreateAsync(c, new { id = "b", name = "B" });
         await CreateAsync(c, new { id = "c", name = "C" });
@@ -143,8 +143,8 @@ public class HabitsApiTests
     public async Task Users_cannot_see_or_change_each_others_habits()
     {
         using var api = new ApiFactory();
-        await CreateAsync(api.ClientFor("alice"), new { id = "gym", name = "Gym" });
-        var bob = api.ClientFor("bob");
+        await CreateAsync(await api.ClientFor("alice"), new { id = "gym", name = "Gym" });
+        var bob = await api.ClientFor("bob");
 
         Assert.Empty(await ListAsync(bob, includeArchived: true));
         Assert.Equal(HttpStatusCode.NotFound, (await bob.PutAsJsonAsync("/api/habits/gym", new { name = "x" })).StatusCode);

@@ -46,5 +46,13 @@ dotnet format HabitTracker.slnx
 dotnet run --project src/HabitTracker.Api
 ```
 
-The API still uses Auth0 sign-in from the old project until Phase 1 replaces it with database sessions,
-so it needs `Auth0:Domain` and `Auth0:Audience` set in user secrets to start.
+Sign-in uses ASP.NET Core Identity with sessions stored in the database (no external service).
+To create your admin account, set these once before starting the API:
+
+```
+cd api
+dotnet user-secrets set "Admin:Email" "you@example.com" --project src/HabitTracker.Api
+dotnet user-secrets set "Admin:Password" "<a strong password>" --project src/HabitTracker.Api
+```
+
+The API runs at http://localhost:5050. Try it by hand with `api/HabitTracker.http` (see [docs/api.md](docs/api.md)).

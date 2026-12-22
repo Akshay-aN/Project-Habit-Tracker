@@ -1,23 +1,55 @@
 using HabitTracker.Api.Domain;
 using HabitTracker.Api.Models;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace HabitTracker.Api.Data;
 
-// Users live in Auth0 — we only keep per-user data here, keyed by the Auth0
-// subject claim (sub) stored as UserId.
-public class AppDb(DbContextOptions<AppDb> opt) : DbContext(opt)
+/// <summary>
+/// Identity tables (AspNetUsers, AspNetRoles …), sign-in sessions, the data-protection keys
+/// that encrypt cookies, and each user's habits, ticks and settings.
+/// </summary>
+public class AppDb(DbContextOptions<AppDb> opt) : IdentityDbContext<AppUser>(opt), IDataProtectionKeyContext
 {
     public DbSet<Habit> Habits => Set<Habit>();
     public DbSet<Check> Checks => Set<Check>();
     public DbSet<UserSettings> Settings => Set<UserSettings>();
+    public DbSet<Session> Sessions => Set<Session>();
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
-    // Auth0 sub claims are bounded in practice (e.g. "auth0|<24-hex>", "google-oauth2|<numeric>").
-    // 128 covers all documented provider prefixes with room to spare.
+    // Holds an AspNetUsers.Id (a GUID). There is deliberately no foreign key to AspNetUsers: it would
+    // need these columns widened to 450, pushing the Checks key past SQL Server's 900-byte limit.
+    // Deleting a user removes their rows in code (Phase 6).
     private const int UserIdMax = 128;
+
+    protected override void ConfigureConventions(ModelConfigurationBuilder c)
+    {
+        // SQLite stores DateTimeOffset as text it can't compare (session expiry needs <=),
+        // so store it as a sortable number there. SQL Server uses its native datetimeoffset.
+        if (Database.IsSqlite())
+            c.Properties<DateTimeOffset>().HaveConversion<DateTimeOffsetToBinaryConverter>();
+    }
 
     protected override void OnModelCreating(ModelBuilder b)
     {
+        base.OnModelCreating(b);
+
+        b.Entity<AppUser>(e =>
+        {
+            e.Property(u => u.DisplayName).HasMaxLength(100);
+        });
+
+        b.Entity<Session>(e =>
+        {
+            e.HasKey(s => s.Id);
+            e.Property(s => s.Id).HasMaxLength(64);
+            e.Property(s => s.UserId).HasMaxLength(UserIdMax);
+            e.HasIndex(s => s.UserId);
+            e.HasIndex(s => s.ExpiresAt);
+        });
+
         b.Entity<Habit>(e =>
         {
             e.HasKey(h => new { h.UserId, h.Id });
