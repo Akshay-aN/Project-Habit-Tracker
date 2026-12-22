@@ -6,6 +6,7 @@ A multi-user habit tracker: a daily Today checklist, a monthly grid, streaks, ba
 - Tech stack: [tech-stack.md](tech-stack.md)
 - Plan: [implementation-plan.md](implementation-plan.md)
 - Notes on the old project: [docs/old-project-review.md](docs/old-project-review.md)
+- API reference: [docs/api.md](docs/api.md)
 
 ## Layout
 
@@ -28,7 +29,7 @@ api/   ASP.NET Core (.NET 10) backend
 ```
 cd web
 npm ci
-npm run dev           # dev server
+npm run dev           # dev server at http://localhost:5173 (start the API first; /api is proxied to it)
 npm test              # Vitest
 npm run lint          # ESLint
 npm run format        # Prettier
@@ -45,5 +46,19 @@ dotnet format HabitTracker.slnx
 dotnet run --project src/HabitTracker.Api
 ```
 
-The API still uses Auth0 sign-in from the old project until Phase 1 replaces it with database sessions,
-so it needs `Auth0:Domain` and `Auth0:Audience` set in user secrets to start.
+Sign-in uses ASP.NET Core Identity with sessions stored in the database (no external service).
+To create your admin account, set these once before starting the API:
+
+```
+cd api
+dotnet user-secrets set "Admin:Email" "you@example.com" --project src/HabitTracker.Api
+dotnet user-secrets set "Admin:Password" "<a strong password>" --project src/HabitTracker.Api
+```
+
+The admin is created (or, if that email already has an account, given the Admin role) the next time the API starts. Sign in with it and an **Admin** tab appears in the app, with User Management and the User Progress Dashboard.
+
+The API runs at http://localhost:5050. Try it by hand with `api/HabitTracker.http` (see [docs/api.md](docs/api.md)).
+
+## Deploying
+
+The app is deployed to the Azure free tier by GitHub Actions when `main` changes. One-time set-up: [docs/deploy-azure.md](docs/deploy-azure.md).

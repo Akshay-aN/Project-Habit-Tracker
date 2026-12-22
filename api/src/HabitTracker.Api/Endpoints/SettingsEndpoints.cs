@@ -1,6 +1,8 @@
 using System.Security.Claims;
 using System.Text.Json;
 using HabitTracker.Api.Data;
+using HabitTracker.Api.Domain;
+using HabitTracker.Api.Dtos;
 using HabitTracker.Api.Models;
 using Microsoft.AspNetCore.Mvc;
 
@@ -18,22 +20,38 @@ public static class SettingsEndpoints
             if (settings.ValueKind != JsonValueKind.Object)
                 return Validation.Problem("settings must be a JSON object.");
 
-            var userId = user.UserId();
-            var raw = settings.GetRawText();
+            var row = await GetOrAddAsync(db, user.UserId());
+            row.DataJson = settings.GetRawText();
+            await db.SaveChangesAsync();
+            return Results.NoContent();
+        });
 
-            var existing = await db.Settings.FindAsync(userId);
-            if (existing is null)
-            {
-                db.Settings.Add(new UserSettings { UserId = userId, DataJson = raw });
-            }
-            else
-            {
-                existing.DataJson = raw;
-            }
+        // The app sends the browser's time zone, e.g. { "timeZone": "Asia/Kolkata" }.
+        g.MapPut("/settings/time-zone", async (
+            ClaimsPrincipal user,
+            [FromBody] SetTimeZoneRequest? req,
+            AppDb db) =>
+        {
+            if (!UserClock.IsValidTimeZone(req?.TimeZone))
+                return Validation.Problem("timeZone must be a known IANA time zone, e.g. \"Asia/Kolkata\".");
+
+            var row = await GetOrAddAsync(db, user.UserId());
+            row.TimeZone = req!.TimeZone;
             await db.SaveChangesAsync();
             return Results.NoContent();
         });
 
         return g;
+    }
+
+    private static async Task<UserSettings> GetOrAddAsync(AppDb db, string userId)
+    {
+        var row = await db.Settings.FindAsync(userId);
+        if (row is null)
+        {
+            row = new UserSettings { UserId = userId };
+            db.Settings.Add(row);
+        }
+        return row;
     }
 }

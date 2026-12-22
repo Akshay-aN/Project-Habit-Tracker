@@ -1,4 +1,3 @@
-using HabitTracker.Api.Dtos;
 using HabitTracker.Api.Endpoints;
 
 namespace HabitTracker.Api.Tests;
@@ -16,33 +15,53 @@ public class ValidationTests
         Assert.Equal(expected, Validation.TryParseDate(input, out _));
     }
 
-    [Fact]
-    public void ValidateHabits_returns_null_for_valid_habits()
+    [Theory]
+    [InlineData("2026-12", true)]
+    [InlineData("2026-13", false)]
+    [InlineData("2026-1", false)]
+    [InlineData("2026-12-01", false)]
+    [InlineData(null, false)]
+    public void TryParseMonth_accepts_only_yyyy_MM(string? input, bool expected)
     {
-        var habits = new List<HabitDto?> { new("h1", "water", "Water Intake", 31, 0) };
-        Assert.Null(Validation.ValidateHabits(habits));
+        Assert.Equal(expected, Validation.TryParseMonth(input, out _));
+    }
+
+    [Theory]
+    [InlineData("h1", true)]
+    [InlineData("h_my-habit", true)]
+    [InlineData("a|b", false)]
+    [InlineData("has space", false)]
+    [InlineData("order", false)]
+    [InlineData("", false)]
+    public void ValidateHabitId(string id, bool valid)
+    {
+        var errors = new Validation.Errors();
+        Validation.ValidateHabitId(id, "id", errors);
+        Assert.Equal(valid, !errors.Any);
     }
 
     [Fact]
-    public void ValidateHabits_rejects_duplicate_ids_case_insensitively()
+    public void ValidateHabitFields_accepts_a_valid_habit()
     {
-        var habits = new List<HabitDto?>
-        {
-            new("Run", "fire", "Run", 20, 0),
-            new("run", "fire", "Run again", 20, 1),
-        };
-        var errors = Validation.ValidateHabits(habits);
-        Assert.NotNull(errors);
-        Assert.Contains("habits[1].id", errors.Keys);
+        var errors = new Validation.Errors();
+        Validation.ValidateHabitFields("", "Water Intake", "water", [1, 3, 5], nameRequired: true, errors);
+        Assert.False(errors.Any);
     }
 
     [Fact]
-    public void ValidateHabits_rejects_missing_name_and_pipe_in_id()
+    public void ValidateHabitFields_rejects_blank_name_and_bad_days()
     {
-        var habits = new List<HabitDto?> { new("a|b", "", " ", 10, 0) };
-        var errors = Validation.ValidateHabits(habits);
-        Assert.NotNull(errors);
-        Assert.Contains("habits[0].id", errors.Keys);
-        Assert.Contains("habits[0].name", errors.Keys);
+        var errors = new Validation.Errors();
+        Validation.ValidateHabitFields("", " ", "", [7], nameRequired: true, errors);
+        Assert.Contains("name", errors.Map.Keys);
+        Assert.Contains("days", errors.Map.Keys);
+    }
+
+    [Fact]
+    public void ValidateHabitFields_rejects_an_empty_schedule()
+    {
+        var errors = new Validation.Errors();
+        Validation.ValidateHabitFields("", null, null, [], nameRequired: false, errors);
+        Assert.Contains("days", errors.Map.Keys);
     }
 }

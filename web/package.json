@@ -16,7 +16,6 @@
     "icons": "node scripts/make-icons.ts"
   },
   "dependencies": {
-    "@auth0/auth0-react": "^2.32.0",
     "@fontsource-variable/outfit": "^5.3.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

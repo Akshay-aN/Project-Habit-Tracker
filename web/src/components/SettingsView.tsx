@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { MONTHS } from '../lib/dates.ts';
-import type { Habit, NotifState, Settings, YearMonth } from '../types.ts';
+import { EVERY_DAY, MONTHS, WEEKDAY_SHORT, describeDays } from '../lib/dates.ts';
+import type { AuthUser, Habit, NotifState, Settings, YearMonth } from '../types.ts';
 import Icon, { HABIT_ICON_CHOICES, HabitIcon, ICONS, toHabitIconName } from './Icon.tsx';
 
-export type NewHabit = Pick<Habit, 'emoji' | 'name' | 'goal'>;
+export type NewHabit = Pick<Habit, 'emoji' | 'name' | 'days'>;
 
 /** Chrome's install prompt event (not in the standard DOM typings). */
 export interface BeforeInstallPromptEvent extends Event {
@@ -12,6 +12,8 @@ export interface BeforeInstallPromptEvent extends Event {
 }
 
 interface SettingsViewProps {
+  user: AuthUser;
+  onSignOut: (allDevices: boolean) => void;
   habits: Habit[];
   onSaveHabit: (h: Habit) => void;
   onAddHabit: (h: NewHabit) => void;
@@ -32,10 +34,10 @@ interface SettingsViewProps {
   isStandalone: boolean;
 }
 
-const clampGoal = (g: string | number): number => Math.max(1, Math.min(31, parseInt(String(g), 10) || 31));
-
 export default function SettingsView(props: SettingsViewProps) {
   const {
+    user,
+    onSignOut,
     habits,
     onSaveHabit,
     onAddHabit,
@@ -56,14 +58,14 @@ export default function SettingsView(props: SettingsViewProps) {
     isStandalone,
   } = props;
   const fileRef = useRef<HTMLInputElement>(null);
-  const [draft, setDraft] = useState({ emoji: 'check', name: '', goal: '31' });
+  const [draft, setDraft] = useState<NewHabit>({ emoji: 'check', name: '', days: [...EVERY_DAY] });
   const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
 
   const add = (e: FormEvent) => {
     e.preventDefault();
     if (!draft.name.trim()) return;
-    onAddHabit({ emoji: draft.emoji || 'check', name: draft.name.trim(), goal: clampGoal(draft.goal) });
-    setDraft({ emoji: 'check', name: '', goal: '31' });
+    onAddHabit({ emoji: draft.emoji || 'check', name: draft.name.trim(), days: draft.days });
+    setDraft({ emoji: 'check', name: '', days: [...EVERY_DAY] });
   };
 
   return (
@@ -71,8 +73,34 @@ export default function SettingsView(props: SettingsViewProps) {
       <h2>Settings</h2>
 
       <div className="card">
+        <h3>Account</h3>
+        <div className="account-row">
+          <p className="muted">
+            Signed in as <b>{user.displayName ?? user.email}</b>
+            {user.displayName && <> ({user.email})</>}
+            {user.roles.includes('Admin') && <span className="pill"> Admin</span>}
+          </p>
+          <div className="btn-row">
+            <button className="btn ghost" onClick={() => onSignOut(false)}>
+              Sign out
+            </button>
+            <button
+              className="btn ghost"
+              onClick={() => window.confirm('Sign out on all your devices?') && onSignOut(true)}
+              title="Ends your sessions on every phone and computer"
+            >
+              Sign out everywhere
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className="card habits-card">
         <h3>My habits</h3>
-        <p className="muted">Goal = how many days per month you aim to do it (31 = every day).</p>
+        <p className="muted">
+          Pick the days each habit is for. It shows on Today only on those days, and its monthly goal is all of them. Deleting a habit hides
+          it but keeps its history.
+        </p>
         <ul className="habit-editor">
           {habits.map((h, i) => (
             <HabitRow
@@ -94,15 +122,7 @@ export default function SettingsView(props: SettingsViewProps) {
             aria-label="Habit name"
             onChange={(e) => setDraft({ ...draft, name: e.target.value })}
           />
-          <input
-            type="number"
-            min="1"
-            max="31"
-            value={draft.goal}
-            aria-label="Monthly goal"
-            className="goal-input"
-            onChange={(e) => setDraft({ ...draft, goal: e.target.value })}
-          />
+          <WeekdayPicker value={draft.days} onChange={(days) => setDraft({ ...draft, days })} />
           <button className="btn" type="submit">
             Add
           </button>
@@ -184,8 +204,8 @@ export default function SettingsView(props: SettingsViewProps) {
       <div className="card">
         <h3>Backup &amp; data</h3>
         <p className="muted">
-          Your data is stored only on this device (in the browser's IndexedDB). Back up regularly, and use Restore to move your data to
-          another phone or computer.
+          Your habits are saved to your account and sync across your devices. A backup file is a copy you keep yourself. Restore replaces
+          everything in your account with a backup, including one from the old version of the app.
           {settings.lastBackup && (
             <>
               {' '}
@@ -249,12 +269,11 @@ interface HabitRowProps {
 }
 
 function HabitRow({ h, first, last, onSave, onDelete, onMove }: HabitRowProps) {
-  // goal is kept as text while editing so the field can be cleared and retyped
-  const [v, setV] = useState({ emoji: h.emoji, name: h.name, goal: String(h.goal) });
+  const [v, setV] = useState({ emoji: h.emoji, name: h.name });
   const commit = () => {
-    const next: Habit = { ...h, emoji: v.emoji, name: v.name.trim() || h.name, goal: clampGoal(v.goal) };
-    setV({ emoji: next.emoji, name: next.name, goal: String(next.goal) });
-    if (next.name !== h.name || next.goal !== h.goal || next.emoji !== h.emoji) onSave(next);
+    const name = v.name.trim() || h.name;
+    setV({ ...v, name });
+    if (name !== h.name) onSave({ ...h, name });
   };
   return (
     <li>
@@ -272,16 +291,7 @@ function HabitRow({ h, first, last, onSave, onDelete, onMove }: HabitRowProps) {
         onBlur={commit}
         onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
       />
-      <input
-        type="number"
-        min="1"
-        max="31"
-        className="goal-input"
-        value={v.goal}
-        aria-label="Monthly goal"
-        onChange={(e) => setV({ ...v, goal: e.target.value })}
-        onBlur={commit}
-      />
+      <WeekdayPicker value={h.days} onChange={(days) => onSave({ ...h, days })} label={`Days for ${h.name}: ${describeDays(h.days)}`} />
       <div className="row-actions">
         <button className="icon-btn sm" disabled={first} onClick={() => onMove(h.id, -1)} aria-label="Move up">
           <Icon name="up" />
@@ -294,6 +304,23 @@ function HabitRow({ h, first, last, onSave, onDelete, onMove }: HabitRowProps) {
         </button>
       </div>
     </li>
+  );
+}
+
+/** Seven toggle buttons, Monday first. At least one day stays selected. */
+function WeekdayPicker({ value, onChange, label }: { value: number[]; onChange: (days: number[]) => void; label?: string }) {
+  const toggle = (d: number) => {
+    const next = value.includes(d) ? value.filter((x) => x !== d) : [...value, d].sort();
+    if (next.length) onChange(next);
+  };
+  return (
+    <div className="weekday-picker" role="group" aria-label={label ?? `Days: ${describeDays(value)}`} title={describeDays(value)}>
+      {[1, 2, 3, 4, 5, 6, 0].map((d) => (
+        <button key={d} type="button" aria-pressed={value.includes(d)} aria-label={WEEKDAY_SHORT[d]} onClick={() => toggle(d)}>
+          {WEEKDAY_SHORT[d][0]}
+        </button>
+      ))}
+    </div>
   );
 }
 

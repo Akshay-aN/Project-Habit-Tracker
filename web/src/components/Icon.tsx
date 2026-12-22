@@ -56,8 +56,11 @@ import {
   FaSquareCheck,
   FaStar,
   FaSun,
+  FaRightFromBracket,
   FaTrashCan,
   FaTrophy,
+  FaUserShield,
+  FaUsers,
 } from 'react-icons/fa6';
 import { MdBedtime, MdSelfImprovement } from 'react-icons/md';
 import { TbDeviceMobileOff, TbLayoutSidebarLeftCollapse, TbLayoutSidebarLeftExpand, TbNumber100Small, TbSalad } from 'react-icons/tb';
@@ -114,6 +117,8 @@ export const ICONS = {
   stats: { icon: FaChartLine, color: '#2563eb', label: 'Stats' },
   badges: { icon: FaMedal, color: '#f59e0b', label: 'Badges' },
   settings: { icon: FaGear, color: '#64748b', label: 'Settings' },
+  admin: { icon: FaUserShield, color: '#7c3aed', label: 'Admin' },
+  users: { icon: FaUsers, color: null, label: 'Users' },
   sun: { icon: FaSun, color: '#f59e0b', label: 'Light' },
   moon: { icon: FaMoon, color: '#eab308', label: 'Dark' },
   desktop: { icon: FaDesktop, color: '#64748b', label: 'Auto' },
@@ -127,6 +132,7 @@ export const ICONS = {
   fire: { icon: FaFire, color: '#f97316', label: 'Streak' },
   'fire-light': { icon: FaFire, color: '#fde68a', label: 'Streak' },
   trash: { icon: FaTrashCan, color: null, label: 'Delete' },
+  logout: { icon: FaRightFromBracket, color: null, label: 'Sign out' },
   up: { icon: FaArrowUp, color: null, label: 'Up' },
   down: { icon: FaArrowDown, color: null, label: 'Down' },
   prev: { icon: FaChevronLeft, color: null, label: 'Previous' },

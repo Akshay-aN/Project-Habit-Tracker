@@ -1,0 +1,141 @@
+{
+  "about": "Streak and badge cases shared by web/src/lib/stats.test.ts and the API's ProgressTests, so the TypeScript and C# rules give the same answers. habits are the active habits (days: 0 = Sunday ... 6 = Saturday); checks may include archived habits. streaks: [current, best]. earned: every earned badge id, sorted. progress: selected badge progress values.",
+  "cases": [
+    {
+      "name": "no ticks",
+      "today": "2026-12-22",
+      "habits": [{ "id": "a", "days": [0, 1, 2, 3, 4, 5, 6] }],
+      "checks": [],
+      "streaks": { "a": [0, 0] },
+      "perfectStreak": [0, 0],
+      "earned": [],
+      "progress": { "first-check": 0, "streak-a-3": 0 }
+    },
+    {
+      "name": "no habits",
+      "today": "2026-12-22",
+      "habits": [],
+      "checks": [],
+      "streaks": {},
+      "perfectStreak": [0, 0],
+      "earned": []
+    },
+    {
+      "name": "counts back from today when today is ticked",
+      "today": "2026-12-22",
+      "habits": [{ "id": "a", "days": [0, 1, 2, 3, 4, 5, 6] }],
+      "checks": ["a|2026-12-20", "a|2026-12-21", "a|2026-12-22"],
+      "streaks": { "a": [3, 3] },
+      "perfectStreak": [3, 3],
+      "earned": ["first-check", "perfect-day", "streak-a-3"],
+      "progress": { "checks-50": 0.06, "streak-a-7": 0.42857142857142855, "perfect-week": 0.42857142857142855 }
+    },
+    {
+      "name": "counts from yesterday when today is not ticked yet",
+      "today": "2026-12-22",
+      "habits": [{ "id": "a", "days": [0, 1, 2, 3, 4, 5, 6] }],
+      "checks": ["a|2026-12-19", "a|2026-12-20", "a|2026-12-21"],
+      "streaks": { "a": [3, 3] },
+      "perfectStreak": [3, 3],
+      "earned": ["first-check", "perfect-day", "streak-a-3"]
+    },
+    {
+      "name": "a missed day breaks the streak",
+      "today": "2026-12-22",
+      "habits": [{ "id": "a", "days": [0, 1, 2, 3, 4, 5, 6] }],
+      "checks": ["a|2026-12-18", "a|2026-12-19", "a|2026-12-21"],
+      "streaks": { "a": [1, 2] },
+      "perfectStreak": [1, 2],
+      "earned": ["first-check", "perfect-day"],
+      "progress": { "streak-a-3": 0.6666666666666666 }
+    },
+    {
+      "name": "a gap yesterday restarts the streak today",
+      "today": "2026-12-22",
+      "habits": [{ "id": "a", "days": [0, 1, 2, 3, 4, 5, 6] }],
+      "checks": ["a|2026-12-20", "a|2026-12-22"],
+      "streaks": { "a": [1, 1] },
+      "perfectStreak": [1, 1],
+      "earned": ["first-check", "perfect-day"]
+    },
+    {
+      "name": "habit badges use the best streak, so they stay earned after it breaks",
+      "today": "2026-12-22",
+      "habits": [{ "id": "a", "days": [0, 1, 2, 3, 4, 5, 6] }],
+      "checks": ["a|2026-11-01", "a|2026-11-02", "a|2026-11-03"],
+      "streaks": { "a": [0, 3] },
+      "perfectStreak": [0, 3],
+      "earned": ["first-check", "perfect-day", "streak-a-3"]
+    },
+    {
+      "name": "streaks run across month and year boundaries",
+      "today": "2026-01-02",
+      "habits": [{ "id": "a", "days": [0, 1, 2, 3, 4, 5, 6] }],
+      "checks": ["a|2025-12-30", "a|2025-12-31", "a|2026-01-01", "a|2026-01-02"],
+      "streaks": { "a": [4, 4] },
+      "perfectStreak": [4, 4],
+      "earned": ["first-check", "perfect-day", "streak-a-3"]
+    },
+    {
+      "name": "streaks count calendar days, even for habits not scheduled every day",
+      "today": "2026-12-22",
+      "habits": [{ "id": "mwf", "days": [1, 3, 5] }],
+      "checks": ["mwf|2026-12-14", "mwf|2026-12-16", "mwf|2026-12-18", "mwf|2026-12-21"],
+      "streaks": { "mwf": [1, 1] },
+      "perfectStreak": [1, 1],
+      "earned": ["first-check", "perfect-day"]
+    },
+    {
+      "name": "a perfect day needs every active habit",
+      "today": "2026-12-22",
+      "habits": [
+        { "id": "a", "days": [0, 1, 2, 3, 4, 5, 6] },
+        { "id": "b", "days": [0, 1, 2, 3, 4, 5, 6] }
+      ],
+      "checks": ["a|2026-12-01", "a|2026-12-02", "b|2026-12-02"],
+      "streaks": { "a": [0, 2], "b": [0, 1] },
+      "perfectStreak": [0, 1],
+      "earned": ["first-check", "perfect-day"]
+    },
+    {
+      "name": "seven perfect days in a row earn Perfect Week",
+      "today": "2026-12-22",
+      "habits": [{ "id": "a", "days": [0, 1, 2, 3, 4, 5, 6] }],
+      "checks": ["a|2026-12-10", "a|2026-12-11", "a|2026-12-12", "a|2026-12-13", "a|2026-12-14", "a|2026-12-15", "a|2026-12-16"],
+      "streaks": { "a": [0, 7] },
+      "perfectStreak": [0, 7],
+      "earned": ["first-check", "perfect-day", "perfect-week", "streak-a-3", "streak-a-7"],
+      "progress": { "streak-a-14": 0.5 }
+    },
+    {
+      "name": "Perfect Month: every habit done on all its scheduled days",
+      "today": "2026-12-22",
+      "habits": [{ "id": "sun", "days": [0] }],
+      "checks": ["sun|2026-11-01", "sun|2026-11-08", "sun|2026-11-15", "sun|2026-11-22", "sun|2026-11-29"],
+      "streaks": { "sun": [0, 1] },
+      "perfectStreak": [0, 1],
+      "earned": ["first-check", "perfect-day", "perfect-month"],
+      "progress": { "perfect-month": 1 }
+    },
+    {
+      "name": "no Perfect Month when one scheduled day is missed, even with an unscheduled tick",
+      "today": "2026-12-22",
+      "habits": [{ "id": "sun", "days": [0] }],
+      "checks": ["sun|2026-11-01", "sun|2026-11-08", "sun|2026-11-15", "sun|2026-11-22", "sun|2026-11-30"],
+      "streaks": { "sun": [0, 1] },
+      "perfectStreak": [0, 1],
+      "earned": ["first-check", "perfect-day"],
+      "progress": { "perfect-month": 0 }
+    },
+    {
+      "name": "archived habits count toward total ticks but earn no habit badges",
+      "today": "2026-12-22",
+      "habits": [{ "id": "a", "days": [0, 1, 2, 3, 4, 5, 6] }],
+      "checks": ["a|2026-12-21", "old|2026-12-01", "old|2026-12-02", "old|2026-12-03"],
+      "streaks": { "a": [1, 1] },
+      "perfectStreak": [1, 1],
+      "earned": ["first-check", "perfect-day"],
+      "progress": { "checks-50": 0.08 }
+    }
+  ]
+}

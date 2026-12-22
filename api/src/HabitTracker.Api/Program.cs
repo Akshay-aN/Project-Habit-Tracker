@@ -1,7 +1,9 @@
+using HabitTracker.Api.Auth;
 using HabitTracker.Api.Data;
+using HabitTracker.Api.Domain;
 using HabitTracker.Api.Endpoints;
 using HabitTracker.Api.Infrastructure;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
+using HabitTracker.Api.Models;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -19,33 +21,16 @@ builder.Services.AddDbContext<AppDb>(opt =>
     if (useSqlite)
         opt.UseSqlite(builder.Configuration.GetConnectionString("Sqlite"));
     else
-        opt.UseSqlServer(builder.Configuration.GetConnectionString("Default"));
+        // Retries transient errors, e.g. while a paused Azure SQL free database wakes up (can take a minute).
+        opt.UseSqlServer(builder.Configuration.GetConnectionString("Default"),
+            sql => sql.EnableRetryOnFailure(maxRetryCount: 6, maxRetryDelay: TimeSpan.FromSeconds(30), errorNumbersToAdd: null));
 });
 
-// Auth0 configuration.
-// Development: dotnet user-secrets set "Auth0:Domain" "<tenant>.auth0.com"
-//              dotnet user-secrets set "Auth0:Audience" "<api-identifier>"
-// Other envs:  set Auth0__Domain and Auth0__Audience environment variables.
-var auth0Domain = builder.Configuration["Auth0:Domain"];
-var auth0Audience = builder.Configuration["Auth0:Audience"];
-if (string.IsNullOrWhiteSpace(auth0Domain))
-    throw new InvalidOperationException(
-        "Auth0:Domain is not configured. Set it with 'dotnet user-secrets set \"Auth0:Domain\" \"<tenant>.auth0.com\"'.");
-if (string.IsNullOrWhiteSpace(auth0Audience))
-    throw new InvalidOperationException(
-        "Auth0:Audience is not configured. Set it with 'dotnet user-secrets set \"Auth0:Audience\" \"<api-identifier>\"'.");
-
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(opt =>
-    {
-        // Authority tells the handler where to fetch the JWKS and discovery doc.
-        opt.Authority = $"https://{auth0Domain}/";
-        opt.Audience = auth0Audience;
-        // Keep the original JWT claim names (sub, email, ...). The rest of the
-        // app reads "sub" directly via ClaimsExt.UserId().
-        opt.MapInboundClaims = false;
-    });
-
+// Sign-in: ASP.NET Core Identity with sessions stored in the database (see Auth/AuthSetup.cs).
+// The first admin account comes from Admin:Email and Admin:Password, e.g.
+//   dotnet user-secrets set "Admin:Email" "you@example.com"
+//   dotnet user-secrets set "Admin:Password" "<a strong password>"
+builder.Services.AddAppAuth(builder.Environment);
 builder.Services.AddAuthorization();
 
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
@@ -54,7 +39,13 @@ var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get
 builder.Services.AddCors(opt => opt.AddDefaultPolicy(p =>
     p.WithOrigins(allowedOrigins)
      .AllowAnyHeader()
-     .AllowAnyMethod()));
+     .AllowAnyMethod()
+     // The session cookie must be sent when the frontend runs on another port in development.
+     .AllowCredentials()));
+
+// Clock: tests swap TimeProvider for a fixed one.
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<UserClock>();
 
 builder.Services.AddOpenApi();
 
@@ -64,6 +55,23 @@ builder.Services.AddProblemDetails();
 var app = builder.Build();
 
 app.UseExceptionHandler();
+if (!app.Environment.IsDevelopment())
+    app.UseHsts();
+
+// In production the API also serves the built web app (web/dist, copied into wwwroot by the deploy
+// workflow), so the app and API share one address and the session cookie stays first-party.
+var webFiles = new StaticFileOptions
+{
+    OnPrepareResponse = ctx =>
+    {
+        // Hashed files under assets/ never change; the page and service worker must always be fresh.
+        ctx.Context.Response.Headers.CacheControl = ctx.File.Name.EndsWith(".html") || ctx.File.Name == "sw.js"
+            ? "no-cache"
+            : ctx.Context.Request.Path.StartsWithSegments("/assets") ? "public, max-age=31536000, immutable" : "public, max-age=3600";
+    },
+};
+app.UseDefaultFiles();
+app.UseStaticFiles(webFiles);
 
 if (app.Environment.IsDevelopment())
 {
@@ -81,15 +89,38 @@ using (var scope = app.Services.CreateScope())
         database.Migrate();
 }
 
+await app.SeedRolesAndAdminAsync();
+
 app.UseCors();
 app.UseAuthentication();
+app.UseCsrfProtection();
 app.UseAuthorization();
+
+// For uptime checks and the deploy workflow. Doesn't touch the database, so it won't wake a paused one.
+app.MapGet("/api/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
+
+app.MapGroup("/api/auth").MapAuthEndpoints();
 
 app.MapGroup("/api")
    .RequireAuthorization()
    .MapDataEndpoints()
    .MapHabitsEndpoints()
    .MapChecksEndpoints()
-   .MapSettingsEndpoints();
+   .MapSettingsEndpoints()
+   .MapTodayEndpoints()
+   .MapProgressEndpoints()
+   .MapStatsEndpoints();
+
+// Admin only: User Management and the User Progress Dashboard.
+app.MapGroup("/api/admin")
+   .RequireAuthorization(p => p.RequireRole(Roles.Admin))
+   .MapAdminEndpoints();
+
+// Unknown /api routes get a JSON 404; any other path gets the web app (it has no server-side routes).
+app.MapFallback("/api/{**path}", () => ApiProblem.NotFound("No such API route."));
+app.MapFallbackToFile("index.html", webFiles);
 
 app.Run();
+
+// Lets the integration tests start the app with WebApplicationFactory<Program>.
+public partial class Program;

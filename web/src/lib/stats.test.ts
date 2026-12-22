@@ -1,9 +1,17 @@
 // Pins down the existing streak and badge rules. The C# port in Phase 4 must match these.
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { buildByHabit, computeBadges, monthStats, perfectDays, streakInfo } from './stats.ts';
 import type { Habit } from '../types.ts';
 
-const habit = (id: string, goal = 31): Habit => ({ id, emoji: 'water', name: id, goal, order: 0 });
+const habit = (id: string, days: number[] = [0, 1, 2, 3, 4, 5, 6]): Habit => ({
+  id,
+  emoji: 'water',
+  name: id,
+  days,
+  order: 0,
+  archivedAt: null,
+});
 const days = (...keys: string[]) => new Set(keys);
 
 describe('streakInfo', () => {
@@ -46,12 +54,26 @@ describe('perfectDays', () => {
 });
 
 describe('monthStats', () => {
-  it('measures each habit against its goal, capped at 100%', () => {
-    const byHabit = buildByHabit(['a|2026-12-01', 'a|2026-12-02']);
-    const s = monthStats([habit('a', 2), habit('b', 4)], byHabit, 2026, 11);
-    expect(s.perHabit.map((h) => h.pct)).toEqual([1, 0]);
-    expect(s.perDay[1]).toBe(1);
+  it('measures each habit against its scheduled days in the month', () => {
+    // December 2026: Mondays are the 7th, 14th, 21st and 28th.
+    const byHabit = buildByHabit(['mon|2026-12-07', 'mon|2026-12-14', 'daily|2026-12-01']);
+    const s = monthStats([habit('mon', [1]), habit('daily')], byHabit, 2026, 11);
+    expect(s.perHabit.map((h) => [h.done, h.goal])).toEqual([
+      [2, 4],
+      [1, 31],
+    ]);
+    expect(s.total).toBe(35);
+    expect(s.done).toBe(3);
     expect(s.weeks).toHaveLength(5);
+  });
+
+  it('does not count ticks on unscheduled days toward the goal', () => {
+    // 2026-12-08 is a Tuesday.
+    const s = monthStats([habit('mon', [1])], buildByHabit(['mon|2026-12-08']), 2026, 11);
+    expect(s.perHabit[0].done).toBe(0);
+    expect(s.perDay[8]).toBe(0);
+    expect(s.scheduledPerDay[8]).toBe(0);
+    expect(s.scheduledPerDay[7]).toBe(1);
   });
 });
 
@@ -80,8 +102,47 @@ describe('computeBadges', () => {
     expect(earned([habit('a')], checks, '2026-12-22')).toContain('perfect-week');
   });
 
-  it('awards Perfect Month when every habit reaches its goal in a month', () => {
-    const ids = earned([habit('a', 2)], ['a|2026-12-01', 'a|2026-12-15'], '2026-12-22');
-    expect(ids).toContain('perfect-month');
+  it('awards Perfect Month when every habit is done on all its scheduled days', () => {
+    // November 2026 Sundays: 1, 8, 15, 22, 29.
+    const sundays = ['01', '08', '15', '22', '29'].map((d) => `sun|2026-11-${d}`);
+    expect(earned([habit('sun', [0])], sundays, '2026-12-22')).toContain('perfect-month');
+    expect(earned([habit('sun', [0])], sundays.slice(1), '2026-12-22')).not.toContain('perfect-month');
+  });
+});
+
+// The same cases run in the API's ProgressTests, so the TypeScript and C# rules can't drift apart.
+interface SharedCase {
+  name: string;
+  today: string;
+  habits: { id: string; days: number[] }[];
+  checks: string[];
+  streaks: Record<string, [number, number]>;
+  perfectStreak: [number, number];
+  earned: string[];
+  progress?: Record<string, number>;
+}
+const shared: { cases: SharedCase[] } = JSON.parse(readFileSync(new URL('../../../testdata/progress-cases.json', import.meta.url), 'utf8'));
+
+describe('shared progress cases (testdata/progress-cases.json)', () => {
+  it.each(shared.cases.map((c) => [c.name, c] as const))('%s', (_name, c) => {
+    const habits = c.habits.map((h) => habit(h.id, h.days));
+    const byHabit = buildByHabit(c.checks);
+    for (const [id, [current, best]] of Object.entries(c.streaks)) {
+      expect(streakInfo(byHabit.get(id), c.today)).toEqual({ current, best });
+    }
+    const perfect = perfectDays(habits, byHabit);
+    const ps = streakInfo(perfect, c.today);
+    expect([ps.current, ps.best]).toEqual(c.perfectStreak);
+
+    const badges = computeBadges(habits, byHabit, c.checks.length, perfect, c.today);
+    expect(
+      badges
+        .filter((b) => b.earned)
+        .map((b) => b.id)
+        .sort()
+    ).toEqual([...c.earned].sort());
+    for (const [id, value] of Object.entries(c.progress ?? {})) {
+      expect(badges.find((b) => b.id === id)?.progress).toBeCloseTo(value, 9);
+    }
   });
 });
