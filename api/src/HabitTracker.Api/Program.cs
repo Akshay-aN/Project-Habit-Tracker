@@ -1,4 +1,5 @@
 using HabitTracker.Api.Data;
+using HabitTracker.Api.Domain;
 using HabitTracker.Api.Endpoints;
 using HabitTracker.Api.Infrastructure;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -56,6 +57,10 @@ builder.Services.AddCors(opt => opt.AddDefaultPolicy(p =>
      .AllowAnyHeader()
      .AllowAnyMethod()));
 
+// Clock: tests swap TimeProvider for a fixed one.
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<UserClock>();
+
 builder.Services.AddOpenApi();
 
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
@@ -90,6 +95,10 @@ app.MapGroup("/api")
    .MapDataEndpoints()
    .MapHabitsEndpoints()
    .MapChecksEndpoints()
-   .MapSettingsEndpoints();
+   .MapSettingsEndpoints()
+   .MapTodayEndpoints();
 
 app.Run();
+
+// Lets the integration tests start the app with WebApplicationFactory<Program>.
+public partial class Program;

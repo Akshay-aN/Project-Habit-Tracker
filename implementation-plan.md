@@ -14,10 +14,10 @@ Based on `project-scope.md` and `tech-stack.md`. Each phase ends with something 
 7. Build the database session store (`ITicketStore`), the secure cookie and a job that cleans up expired sessions.
 8. Add the endpoints: register, sign in, sign out, sign out of all devices, current user; add CSRF protection.
 
-## Phase 2: Habits and ticks API
-9. Habit endpoints: create, edit, list, archive (delete keeps the history), each with name, icon and weekday schedule.
-10. Tick endpoints: tick or untick any date (with the agreed past-day limit), and fetch a month of ticks.
-11. Work out "today" in each user's time zone; add xUnit tests.
+## Phase 2: Habits and ticks API (done; see `docs/api.md`)
+9. ✅ Habit endpoints: create, edit, list, archive (delete keeps the history), each with name, icon and weekday schedule.
+10. ✅ Tick endpoints: tick or untick any past date (future dates blocked), and fetch a month of ticks.
+11. ✅ Work out "today" in each user's time zone; add xUnit tests.
 
 ## Phase 3: Frontend core
 12. App shell: routing, Tailwind + shadcn/ui, light/dark theme, TanStack Query, sign-in and register pages.

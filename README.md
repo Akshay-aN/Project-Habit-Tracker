@@ -6,6 +6,7 @@ A multi-user habit tracker: a daily Today checklist, a monthly grid, streaks, ba
 - Tech stack: [tech-stack.md](tech-stack.md)
 - Plan: [implementation-plan.md](implementation-plan.md)
 - Notes on the old project: [docs/old-project-review.md](docs/old-project-review.md)
+- API reference: [docs/api.md](docs/api.md)
 
 ## Layout
 

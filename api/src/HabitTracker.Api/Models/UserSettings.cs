@@ -2,7 +2,10 @@ namespace HabitTracker.Api.Models;
 
 public class UserSettings
 {
-    /// <summary>Auth0 subject claim.</summary>
+    /// <summary>Owner's user id (currently the Auth0 subject claim).</summary>
     public string UserId { get; set; } = "";
+    /// <summary>Frontend settings (theme, reminder time, seen badges …) stored as JSON.</summary>
     public string DataJson { get; set; } = "{}";
+    /// <summary>IANA time zone, e.g. "Asia/Kolkata". Decides the user's "today". Null until the app sets it.</summary>
+    public string? TimeZone { get; set; }
 }

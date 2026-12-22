@@ -1,3 +1,4 @@
+using HabitTracker.Api.Domain;
 using HabitTracker.Api.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -24,6 +25,8 @@ public class AppDb(DbContextOptions<AppDb> opt) : DbContext(opt)
             e.Property(h => h.Id).HasMaxLength(64);
             e.Property(h => h.Name).HasMaxLength(128).IsRequired();
             e.Property(h => h.Emoji).HasMaxLength(64);
+            // The Today list and month grid only want active habits.
+            e.HasIndex(h => new { h.UserId, h.ArchivedAt });
         });
 
         b.Entity<Check>(e =>
@@ -42,6 +45,7 @@ public class AppDb(DbContextOptions<AppDb> opt) : DbContext(opt)
             e.HasKey(s => s.UserId);
             e.Property(s => s.UserId).HasMaxLength(UserIdMax);
             e.Property(s => s.DataJson).IsRequired();
+            e.Property(s => s.TimeZone).HasMaxLength(UserClock.TimeZoneMax);
         });
 
         // SQL Server compares habit ids case-insensitively by default and the

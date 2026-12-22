@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Claims;
 using System.Text.Json;
 using HabitTracker.Api.Data;
+using HabitTracker.Api.Domain;
 using HabitTracker.Api.Dtos;
 using HabitTracker.Api.Infrastructure;
 using HabitTracker.Api.Models;
@@ -10,6 +11,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HabitTracker.Api.Endpoints;
 
+/// <summary>Whole-account load and backup restore. Archived habits and their ticks are included.</summary>
 public static class DataEndpoints
 {
     public static RouteGroupBuilder MapDataEndpoints(this RouteGroupBuilder g)
@@ -21,7 +23,6 @@ public static class DataEndpoints
             var habits = await db.Habits
                 .Where(h => h.UserId == userId)
                 .OrderBy(h => h.Order)
-                .Select(h => new HabitDto(h.Id, h.Emoji, h.Name, h.Goal, h.Order))
                 .ToListAsync();
 
             var checkRows = await db.Checks
@@ -41,20 +42,24 @@ public static class DataEndpoints
                 settings = doc.RootElement.Clone();
             }
 
-            return Results.Ok(new StoredDataDto(habits, checks, settings));
+            return Results.Ok(new StoredDataDto(habits.Select(h => h.ToDto()).ToList(), checks, settings, settingsRow?.TimeZone));
         });
 
+        // Restore a backup: replaces all of the user's habits, ticks and settings. The saved time zone is kept.
         g.MapPut("/data", async (
             ClaimsPrincipal user,
             [FromBody] ReplaceAllRequest? req,
-            AppDb db) =>
+            AppDb db,
+            UserClock clock,
+            TimeProvider time) =>
         {
-            // Validate everything before touching the database.
-            var errors = Validate(req, out var checks);
-            if (errors.Count > 0)
-                return ApiProblem.BadRequest("Import data is invalid.", errors);
-
             var userId = user.UserId();
+            var latest = clock.LatestTickableDate(await db.TimeZoneOfAsync(userId));
+
+            // Validate everything before touching the database.
+            var errors = Validate(req, latest, out var checks);
+            if (errors.Any)
+                return Validation.Problem("Import data is invalid.", errors);
 
             // All-or-nothing: if anything fails, the user's old data stays put.
             await using var tx = await db.Database.BeginTransactionAsync();
@@ -62,14 +67,17 @@ public static class DataEndpoints
             await db.Checks.Where(c => c.UserId == userId).ExecuteDeleteAsync();
             await db.Habits.Where(h => h.UserId == userId).ExecuteDeleteAsync();
 
-            db.Habits.AddRange(req!.Habits.Select(h => new Habit
+            var now = time.GetUtcNow();
+            db.Habits.AddRange(req!.Habits!.Select(h => new Habit
             {
                 UserId = userId,
-                Id = h.Id,
+                Id = h!.Id!,
                 Emoji = h.Emoji ?? "",
-                Name = h.Name.Trim(),
-                Goal = h.Goal,
+                Name = h.Name!.Trim(),
+                Days = h.Days is null ? WeekSchedule.EveryDay : WeekSchedule.FromDays(h.Days),
                 Order = h.Order,
+                CreatedAt = now,
+                ArchivedAt = h.ArchivedAt,
             }));
 
             db.Checks.AddRange(checks.Select(c =>
@@ -90,35 +98,29 @@ public static class DataEndpoints
         return g;
     }
 
-    // Limits mirror the column sizes in AppDb.OnModelCreating.
-    private const int MaxHabitIdLength = 64;
-    private const int MaxHabitNameLength = 128;
-    private const int MaxEmojiLength = 64;
-
-    private static Dictionary<string, string[]> Validate(
+    private static Validation.Errors Validate(
         ReplaceAllRequest? req,
+        DateOnly latest,
         out List<(string HabitId, DateOnly Date)> checks)
     {
-        var errors = new Dictionary<string, List<string>>();
-        void Add(string key, string msg)
-        {
-            if (!errors.TryGetValue(key, out var list)) errors[key] = list = [];
-            list.Add(msg);
-        }
-
+        var errors = new Validation.Errors();
         checks = [];
 
         if (req is null)
         {
-            Add("body", "Request body is required.");
-            return Flatten(errors);
+            errors.Add("body", "Request body is required.");
+            return errors;
         }
-        if (req.Habits is null) Add("habits", "habits is required (use [] for none).");
-        if (req.Checks is null) Add("checks", "checks is required (use [] for none).");
+        if (req.Habits is null)
+            errors.Add("habits", "habits is required (use [] for none).");
+        if (req.Checks is null)
+            errors.Add("checks", "checks is required (use [] for none).");
         if (req.Settings.ValueKind != JsonValueKind.Object)
-            Add("settings", "settings must be a JSON object.");
+            errors.Add("settings", "settings must be a JSON object.");
         if (req.Habits is null || req.Checks is null)
-            return Flatten(errors);
+            return errors;
+        if (req.Habits.Count > Validation.MaxHabits)
+            errors.Add("habits", $"At most {Validation.MaxHabits} habits are allowed.");
 
         // SQL Server's default collation is case-insensitive, so "Run" and "run" are the same key.
         var habitIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -126,27 +128,18 @@ public static class DataEndpoints
         {
             var h = req.Habits[i];
             var key = $"habits[{i}]";
-            if (h is null) { Add(key, "Habit cannot be null."); continue; }
+            if (h is null)
+            {
+                errors.Add(key, "Habit cannot be null.");
+                continue;
+            }
 
-            if (string.IsNullOrWhiteSpace(h.Id))
-                Add($"{key}.id", "id is required.");
-            else if (h.Id.Length > MaxHabitIdLength)
-                Add($"{key}.id", $"id must be at most {MaxHabitIdLength} characters.");
-            else if (h.Id.Contains('|'))
-                Add($"{key}.id", "id cannot contain '|'.");
-            else if (!habitIds.Add(h.Id))
-                Add($"{key}.id", $"Duplicate habit id '{h.Id}'.");
+            var before = errors.Map.Count;
+            Validation.ValidateHabitId(h.Id, $"{key}.id", errors);
+            if (errors.Map.Count == before && !habitIds.Add(h.Id!))
+                errors.Add($"{key}.id", $"Duplicate habit id '{h.Id}'.");
 
-            if (string.IsNullOrWhiteSpace(h.Name))
-                Add($"{key}.name", "name is required.");
-            else if (h.Name.Length > MaxHabitNameLength)
-                Add($"{key}.name", $"name must be at most {MaxHabitNameLength} characters.");
-
-            if (h.Emoji is { Length: > MaxEmojiLength })
-                Add($"{key}.emoji", $"emoji must be at most {MaxEmojiLength} characters.");
-
-            if (h.Goal < 0)
-                Add($"{key}.goal", "goal cannot be negative.");
+            Validation.ValidateHabitFields($"{key}.", h.Name, h.Emoji, h.Days, nameRequired: true, errors);
         }
 
         var seen = new HashSet<(string, DateOnly)>();
@@ -159,12 +152,17 @@ public static class DataEndpoints
                 !DateOnly.TryParseExact(parts[1], "yyyy-MM-dd",
                     CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
             {
-                Add(key, "Check must look like 'habitId|yyyy-MM-dd'.");
+                errors.Add(key, "Check must look like 'habitId|yyyy-MM-dd'.");
                 continue;
             }
             if (!habitIds.TryGetValue(parts[0], out var habitId))
             {
-                Add(key, $"Check refers to unknown habit id '{parts[0]}'.");
+                errors.Add(key, $"Check refers to unknown habit id '{parts[0]}'.");
+                continue;
+            }
+            if (date > latest)
+            {
+                errors.Add(key, $"Check is on a future date ({parts[1]}).");
                 continue;
             }
             // Duplicates would break the primary key; keep the first, drop the rest.
@@ -172,9 +170,6 @@ public static class DataEndpoints
                 checks.Add((habitId, date));
         }
 
-        return Flatten(errors);
+        return errors;
     }
-
-    private static Dictionary<string, string[]> Flatten(Dictionary<string, List<string>> errors) =>
-        errors.ToDictionary(e => e.Key, e => e.Value.ToArray());
 }
