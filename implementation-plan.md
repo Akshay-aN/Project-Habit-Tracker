@@ -25,11 +25,11 @@ Based on `project-scope.md` and `tech-stack.md`. Each phase ends with something 
 14. ✅ Monthly grid: habits × days, non-scheduled days greyed out, past days can be ticked.
 15. ✅ Settings: add, edit and archive habits (icon picker, weekday picker).
 
-## Phase 4: Streaks and badges
-16. Port the `stats.ts` streak rules to C#; write xUnit tests matching the old project's behaviour.
-17. Add the badge rules: habit badges (3–100 days) and general badges (total ticks, Perfect Day/Week/Month).
-18. Show streaks on the Today and grid screens; build the Badges page.
-19. Celebration pop-up driven by `seenBadges`, with no pop-up on first run.
+## Phase 4: Streaks and badges (done)
+16. ✅ Port the `stats.ts` streak rules to C#; write xUnit tests matching the old project's behaviour.
+17. ✅ Add the badge rules: habit badges (3–100 days) and general badges (total ticks, Perfect Day/Week/Month).
+18. ✅ Show streaks on the Today and grid screens; build the Badges page.
+19. ✅ Celebration pop-up driven by `seenBadges`, with no pop-up on first run.
 
 ## Phase 5: Stats
 20. Stats endpoint: completion %, current and best streak, weekly and monthly trends.

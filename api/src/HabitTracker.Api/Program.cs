@@ -84,7 +84,8 @@ app.MapGroup("/api")
    .MapHabitsEndpoints()
    .MapChecksEndpoints()
    .MapSettingsEndpoints()
-   .MapTodayEndpoints();
+   .MapTodayEndpoints()
+   .MapProgressEndpoints();
 
 app.Run();
 

@@ -33,3 +33,16 @@ public record StoredDataDto(List<HabitDto> Habits, List<string> Checks, JsonElem
 public record ImportHabitDto(string? Id, string? Emoji, string? Name, int[]? Days, int Order, DateTimeOffset? ArchivedAt);
 
 public record ReplaceAllRequest(List<ImportHabitDto?>? Habits, List<string?>? Checks, JsonElement Settings);
+
+public record StreakDto(int Current, int Best);
+
+public record HabitStreakDto(string Id, int Current, int Best);
+
+public record BadgeDto(string Id, string Group, bool Earned, double Progress);
+
+/// <summary>
+/// Streaks and badges, worked out on the server for the user's today. Earned is whether the badge's
+/// rule is met now; the app also keeps badges shown as earned once seen (settings.seenBadges).
+/// </summary>
+public record ProgressDto(
+    string Today, int TotalTicks, int PerfectDays, StreakDto PerfectStreak, List<HabitStreakDto> Habits, List<BadgeDto> Badges);

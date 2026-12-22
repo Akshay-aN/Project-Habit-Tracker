@@ -61,6 +61,27 @@ Rules:
 `{ "date": "2026-12-22", "timeZone": "Asia/Kolkata", "habits": [{ "id", "emoji", "name", "done" }] }`.
 `timeZone` is `null` until the app saves one; "today" is then the UTC date.
 
+## Streaks and badges
+
+`GET /progress` returns streaks and badges for the user's today (in their time zone):
+
+```json
+{
+  "today": "2026-12-22",
+  "totalTicks": 4,
+  "perfectDays": 1,
+  "perfectStreak": { "current": 1, "best": 1 },
+  "habits": [{ "id": "read", "current": 3, "best": 3 }],
+  "badges": [{ "id": "streak-read-3", "group": "read", "earned": true, "progress": 1 }]
+}
+```
+
+- Streaks count consecutive ticked calendar days. The current streak counts back from today, or from yesterday if today isn't ticked yet.
+- `habits` lists active habits only. `totalTicks` includes ticks of deleted (archived) habits.
+- Badge ids: `first-check`, `checks-50`, `checks-100`, `checks-500`, `perfect-day`, `perfect-week`, `perfect-month` (group `global`), and `streak-{habitId}-{days}` for 3, 7, 14, 21, 30, 60 and 100 days (group = habit id). Names and icons live in the web app.
+- `earned` means the rule is met now. The app keeps a badge shown as earned once it has been seen (`seenBadges` in settings).
+- The rules match the web app's `stats.ts`; both are tested against `testdata/progress-cases.json`.
+
 ## Settings
 
 | Method and path | What it does |

@@ -1,4 +1,5 @@
 // Pins down the existing streak and badge rules. The C# port in Phase 4 must match these.
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { buildByHabit, computeBadges, monthStats, perfectDays, streakInfo } from './stats.ts';
 import type { Habit } from '../types.ts';
@@ -106,5 +107,42 @@ describe('computeBadges', () => {
     const sundays = ['01', '08', '15', '22', '29'].map((d) => `sun|2026-11-${d}`);
     expect(earned([habit('sun', [0])], sundays, '2026-12-22')).toContain('perfect-month');
     expect(earned([habit('sun', [0])], sundays.slice(1), '2026-12-22')).not.toContain('perfect-month');
+  });
+});
+
+// The same cases run in the API's ProgressTests, so the TypeScript and C# rules can't drift apart.
+interface SharedCase {
+  name: string;
+  today: string;
+  habits: { id: string; days: number[] }[];
+  checks: string[];
+  streaks: Record<string, [number, number]>;
+  perfectStreak: [number, number];
+  earned: string[];
+  progress?: Record<string, number>;
+}
+const shared: { cases: SharedCase[] } = JSON.parse(readFileSync(new URL('../../../testdata/progress-cases.json', import.meta.url), 'utf8'));
+
+describe('shared progress cases (testdata/progress-cases.json)', () => {
+  it.each(shared.cases.map((c) => [c.name, c] as const))('%s', (_name, c) => {
+    const habits = c.habits.map((h) => habit(h.id, h.days));
+    const byHabit = buildByHabit(c.checks);
+    for (const [id, [current, best]] of Object.entries(c.streaks)) {
+      expect(streakInfo(byHabit.get(id), c.today)).toEqual({ current, best });
+    }
+    const perfect = perfectDays(habits, byHabit);
+    const ps = streakInfo(perfect, c.today);
+    expect([ps.current, ps.best]).toEqual(c.perfectStreak);
+
+    const badges = computeBadges(habits, byHabit, c.checks.length, perfect, c.today);
+    expect(
+      badges
+        .filter((b) => b.earned)
+        .map((b) => b.id)
+        .sort()
+    ).toEqual([...c.earned].sort());
+    for (const [id, value] of Object.entries(c.progress ?? {})) {
+      expect(badges.find((b) => b.id === id)?.progress).toBeCloseTo(value, 9);
+    }
   });
 });

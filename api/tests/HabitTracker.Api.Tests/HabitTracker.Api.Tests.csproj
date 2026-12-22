@@ -22,6 +22,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Streak and badge cases shared with the web app's tests (web/src/lib/stats.test.ts). -->
+    <None Include="..\..\..\testdata\progress-cases.json" Link="testdata\progress-cases.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\HabitTracker.Api\HabitTracker.Api.csproj" />
   </ItemGroup>
 

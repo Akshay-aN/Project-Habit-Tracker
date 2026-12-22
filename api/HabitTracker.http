@@ -61,6 +61,9 @@ X-CSRF-TOKEN: {{auth.response.body.csrfToken}}
 ### 8. Today's checklist
 GET {{api}}/today
 
+### 8b. Streaks and badges
+GET {{api}}/progress
+
 ### 9. Ticks in a month
 GET {{api}}/checks?month=2026-12
 

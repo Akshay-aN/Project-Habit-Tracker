@@ -1597,3 +1597,18 @@ table.grid.compact .goal-col {
     width: auto;
   }
 }
+
+/* Month grid: current streak after the habit name */
+.grid-streak {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  margin-left: 0.35rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #ea580c;
+  vertical-align: middle;
+}
+[data-theme='dark'] .grid-streak {
+  color: #fb923c;
+}

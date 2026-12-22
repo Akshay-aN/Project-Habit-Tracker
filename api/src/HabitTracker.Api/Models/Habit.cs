@@ -5,7 +5,7 @@ namespace HabitTracker.Api.Models;
 public class Habit
 {
     public string Id { get; set; } = "";
-    /// <summary>Owner's user id (currently the Auth0 subject claim). Scopes rows to one user.</summary>
+    /// <summary>Owner's user id (the Identity user id, AspNetUsers.Id). Scopes rows to one user.</summary>
     public string UserId { get; set; } = "";
     /// <summary>Icon name from the frontend's Icon.tsx (older data may hold an emoji).</summary>
     public string Emoji { get; set; } = "";

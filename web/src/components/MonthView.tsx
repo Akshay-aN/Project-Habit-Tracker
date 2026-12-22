@@ -3,7 +3,7 @@ import Donut from './Donut.tsx';
 import MonthNav from './MonthNav.tsx';
 import Icon, { HabitIcon } from './Icon.tsx';
 import { DOW, WEEK_COLORS, dateKey, isScheduledOn } from '../lib/dates.ts';
-import { monthStats, type MonthStats } from '../lib/stats.ts';
+import { monthStats, streakInfo, type MonthStats } from '../lib/stats.ts';
 import type { ByHabit, Habit, WeekColor, YearMonth } from '../types.ts';
 
 const pct = (v: number) => `${(v * 100).toFixed(2)}%`;
@@ -148,11 +148,22 @@ function GridTable({ s, byHabit, toggle, todayKey, y, m, weekIdx, wide }: GridTa
           const set = byHabit.get(habit.id);
           const scheduledCols = cols.filter(({ d }) => isScheduledOn(habit.days, dateKey(y, m, d)));
           const weekDone = scheduledCols.filter(({ d }) => set?.has(dateKey(y, m, d))).length;
+          const streak = streakInfo(set, todayKey);
           return (
             <tr key={habit.id}>
-              <th className="sticky habit-col habit-name" scope="row" title={habit.name}>
+              <th
+                className="sticky habit-col habit-name"
+                scope="row"
+                title={`${habit.name}: ${streak.current}-day streak, best ${streak.best}`}
+              >
                 <HabitIcon value={habit.emoji} className="emoji" />
                 <span className="name">{habit.name}</span>
+                {streak.current > 0 && (
+                  <span className="grid-streak" aria-label={`${streak.current}-day streak`}>
+                    <Icon name="fire" />
+                    {streak.current}
+                  </span>
+                )}
               </th>
               {cols.map(({ d, w }) => {
                 const k = dateKey(y, m, d);
