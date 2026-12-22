@@ -66,13 +66,13 @@ An AI coach that suggests the best plan for each user is planned for a later pha
 - Can be installed to the home screen as a PWA (needs HTTPS, which notifications also need).
 
 ## Tech Stack
-- See `tech-stack.md`. React + TypeScript frontend, ASP.NET Core (.NET 10) backend, SQL Server, and database-session sign-in. Hosting is to be confirmed.
+- See `tech-stack.md`. React + TypeScript frontend, ASP.NET Core (.NET 10) backend, SQL Server, and database-session sign-in. Hosting: Azure free tier.
 
 ## Existing Project
 - Built on the old project (`D:\Claude-Project\Habit Tracker`), copied into `web/` and `api/`. See `docs/old-project-review.md`.
 
 ## Open Questions
-1. Hosting and email provider (see `tech-stack.md`).
+1. Email provider (see `tech-stack.md`).
 
 ## Future Scope
 - **AI coach:** suggests a personalised habit plan and adjusts goals based on progress. Deferred for now.

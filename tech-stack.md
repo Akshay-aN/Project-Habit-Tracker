@@ -18,7 +18,7 @@ See `project-scope.md` for features and requirements.
 | Reminders | Web Push + a .NET background job |
 | Testing | Vitest (frontend), xUnit (backend), Playwright (end-to-end) |
 | CI/CD | GitHub Actions |
-| Hosting | To be confirmed |
+| Hosting | Azure free tier: App Service (F1, Linux) serving the API and web app, Azure SQL Database free offer |
 
 ## Frontend
 - **React + TypeScript (Vite):** the old project's app, kept and extended.
@@ -72,11 +72,17 @@ See `project-scope.md` for features and requirements.
 - **Playwright:** end-to-end flows such as sign-in, ticking habits and earning a badge.
 
 ## CI/CD
-- GitHub Actions: build, test and run EF Core migrations on every push. Deployment steps depend on hosting.
+- **CI** (`.github/workflows/ci.yml`): lint, format check, tests and build for the web app and API on pull requests and pushes to `main`.
+- **Deploy** (`.github/workflows/deploy.yml`): on every push to `main`, builds and tests, publishes the API with the built web app in `wwwroot`, deploys to Azure App Service with a publish profile, then checks `/api/health` and sign-in. EF Core migrations run when the API starts.
+
+## Hosting (decided)
+- **Azure App Service, Free F1 (Linux):** one app serves the API and the web app, so they share one address and HTTPS on `*.azurewebsites.net`, and the session cookie stays first-party.
+- **Azure SQL Database free offer:** SQL Server as planned; set to auto-pause when the monthly allowance runs out, so it never charges. The API retries transient SQL errors while it wakes.
+- Limits: the app sleeps when idle (slow first visit), 60 CPU minutes a day, no SLA, no HTTPS on a custom domain without a paid plan.
+- Set-up guide: `docs/deploy-azure.md`.
 
 ## Migration from the Existing Project
 - The old project's Export file feeds a one-time import endpoint, so existing history comes across.
 
 ## To Be Confirmed
-- Hosting (must provide HTTPS for the installable app and notifications).
 - Email provider for password reset.

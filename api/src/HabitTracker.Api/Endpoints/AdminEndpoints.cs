@@ -166,15 +166,19 @@ public static class AdminEndpoints
             if (user is null) return NotFound();
             if (id == me.UserId()) return ApiProblem.Conflict("You can't delete your own account.");
 
-            await using var tx = await db.Database.BeginTransactionAsync();
-            await db.Checks.Where(c => c.UserId == id).ExecuteDeleteAsync();
-            await db.Habits.Where(h => h.UserId == id).ExecuteDeleteAsync();
-            await db.Settings.Where(s => s.UserId == id).ExecuteDeleteAsync();
-            await db.Sessions.Where(s => s.UserId == id).ExecuteDeleteAsync();
-            var deleted = await users.DeleteAsync(user);
-            if (!deleted.Succeeded)
-                throw new InvalidOperationException("Could not delete the user: " + string.Join(" ", deleted.Errors.Select(e => e.Description)));
-            await tx.CommitAsync();
+            // All-or-nothing, retried as a whole on a transient SQL error.
+            await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+            {
+                await using var tx = await db.Database.BeginTransactionAsync();
+                await db.Checks.Where(c => c.UserId == id).ExecuteDeleteAsync();
+                await db.Habits.Where(h => h.UserId == id).ExecuteDeleteAsync();
+                await db.Settings.Where(s => s.UserId == id).ExecuteDeleteAsync();
+                await db.Sessions.Where(s => s.UserId == id).ExecuteDeleteAsync();
+                var deleted = await users.DeleteAsync(user);
+                if (!deleted.Succeeded)
+                    throw new InvalidOperationException("Could not delete the user: " + string.Join(" ", deleted.Errors.Select(e => e.Description)));
+                await tx.CommitAsync();
+            });
             return Results.NoContent();
         });
 

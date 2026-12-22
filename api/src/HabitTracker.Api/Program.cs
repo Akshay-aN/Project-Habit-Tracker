@@ -21,7 +21,9 @@ builder.Services.AddDbContext<AppDb>(opt =>
     if (useSqlite)
         opt.UseSqlite(builder.Configuration.GetConnectionString("Sqlite"));
     else
-        opt.UseSqlServer(builder.Configuration.GetConnectionString("Default"));
+        // Retries transient errors, e.g. while a paused Azure SQL free database wakes up (can take a minute).
+        opt.UseSqlServer(builder.Configuration.GetConnectionString("Default"),
+            sql => sql.EnableRetryOnFailure(maxRetryCount: 6, maxRetryDelay: TimeSpan.FromSeconds(30), errorNumbersToAdd: null));
 });
 
 // Sign-in: ASP.NET Core Identity with sessions stored in the database (see Auth/AuthSetup.cs).
@@ -53,6 +55,23 @@ builder.Services.AddProblemDetails();
 var app = builder.Build();
 
 app.UseExceptionHandler();
+if (!app.Environment.IsDevelopment())
+    app.UseHsts();
+
+// In production the API also serves the built web app (web/dist, copied into wwwroot by the deploy
+// workflow), so the app and API share one address and the session cookie stays first-party.
+var webFiles = new StaticFileOptions
+{
+    OnPrepareResponse = ctx =>
+    {
+        // Hashed files under assets/ never change; the page and service worker must always be fresh.
+        ctx.Context.Response.Headers.CacheControl = ctx.File.Name.EndsWith(".html") || ctx.File.Name == "sw.js"
+            ? "no-cache"
+            : ctx.Context.Request.Path.StartsWithSegments("/assets") ? "public, max-age=31536000, immutable" : "public, max-age=3600";
+    },
+};
+app.UseDefaultFiles();
+app.UseStaticFiles(webFiles);
 
 if (app.Environment.IsDevelopment())
 {
@@ -77,6 +96,9 @@ app.UseAuthentication();
 app.UseCsrfProtection();
 app.UseAuthorization();
 
+// For uptime checks and the deploy workflow. Doesn't touch the database, so it won't wake a paused one.
+app.MapGet("/api/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
+
 app.MapGroup("/api/auth").MapAuthEndpoints();
 
 app.MapGroup("/api")
@@ -93,6 +115,10 @@ app.MapGroup("/api")
 app.MapGroup("/api/admin")
    .RequireAuthorization(p => p.RequireRole(Roles.Admin))
    .MapAdminEndpoints();
+
+// Unknown /api routes get a JSON 404; any other path gets the web app (it has no server-side routes).
+app.MapFallback("/api/{**path}", () => ApiProblem.NotFound("No such API route."));
+app.MapFallbackToFile("index.html", webFiles);
 
 app.Run();
 

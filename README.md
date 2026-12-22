@@ -58,3 +58,7 @@ dotnet user-secrets set "Admin:Password" "<a strong password>" --project src/Hab
 The admin is created (or, if that email already has an account, given the Admin role) the next time the API starts. Sign in with it and an **Admin** tab appears in the app, with User Management and the User Progress Dashboard.
 
 The API runs at http://localhost:5050. Try it by hand with `api/HabitTracker.http` (see [docs/api.md](docs/api.md)).
+
+## Deploying
+
+The app is deployed to the Azure free tier by GitHub Actions when `main` changes. One-time set-up: [docs/deploy-azure.md](docs/deploy-azure.md).

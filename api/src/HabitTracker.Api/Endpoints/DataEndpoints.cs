@@ -61,37 +61,43 @@ public static class DataEndpoints
             if (errors.Any)
                 return Validation.Problem("Import data is invalid.", errors);
 
-            // All-or-nothing: if anything fails, the user's old data stays put.
-            await using var tx = await db.Database.BeginTransactionAsync();
-
-            await db.Checks.Where(c => c.UserId == userId).ExecuteDeleteAsync();
-            await db.Habits.Where(h => h.UserId == userId).ExecuteDeleteAsync();
-
-            var now = time.GetUtcNow();
-            db.Habits.AddRange(req!.Habits!.Select(h => new Habit
+            // All-or-nothing: if anything fails, the user's old data stays put. It runs inside the
+            // execution strategy so a transient SQL error (e.g. Azure SQL waking up) retries the whole thing.
+            var strategy = db.Database.CreateExecutionStrategy();
+            await strategy.ExecuteAsync(async () =>
             {
-                UserId = userId,
-                Id = h!.Id!,
-                Emoji = h.Emoji ?? "",
-                Name = h.Name!.Trim(),
-                Days = h.Days is null ? WeekSchedule.EveryDay : WeekSchedule.FromDays(h.Days),
-                Order = h.Order,
-                CreatedAt = now,
-                ArchivedAt = h.ArchivedAt,
-            }));
+                db.ChangeTracker.Clear();
+                await using var tx = await db.Database.BeginTransactionAsync();
 
-            db.Checks.AddRange(checks.Select(c =>
-                new Check { UserId = userId, HabitId = c.HabitId, CheckDate = c.Date }));
+                await db.Checks.Where(c => c.UserId == userId).ExecuteDeleteAsync();
+                await db.Habits.Where(h => h.UserId == userId).ExecuteDeleteAsync();
 
-            var raw = req.Settings.GetRawText();
-            var existing = await db.Settings.FindAsync(userId);
-            if (existing is null)
-                db.Settings.Add(new UserSettings { UserId = userId, DataJson = raw });
-            else
-                existing.DataJson = raw;
+                var now = time.GetUtcNow();
+                db.Habits.AddRange(req!.Habits!.Select(h => new Habit
+                {
+                    UserId = userId,
+                    Id = h!.Id!,
+                    Emoji = h.Emoji ?? "",
+                    Name = h.Name!.Trim(),
+                    Days = h.Days is null ? WeekSchedule.EveryDay : WeekSchedule.FromDays(h.Days),
+                    Order = h.Order,
+                    CreatedAt = now,
+                    ArchivedAt = h.ArchivedAt,
+                }));
 
-            await db.SaveChangesAsync();
-            await tx.CommitAsync();
+                db.Checks.AddRange(checks.Select(c =>
+                    new Check { UserId = userId, HabitId = c.HabitId, CheckDate = c.Date }));
+
+                var raw = req.Settings.GetRawText();
+                var existing = await db.Settings.FindAsync(userId);
+                if (existing is null)
+                    db.Settings.Add(new UserSettings { UserId = userId, DataJson = raw });
+                else
+                    existing.DataJson = raw;
+
+                await db.SaveChangesAsync();
+                await tx.CommitAsync();
+            });
             return Results.NoContent();
         });
 
