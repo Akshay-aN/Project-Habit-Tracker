@@ -56,6 +56,7 @@ import {
   FaSquareCheck,
   FaStar,
   FaSun,
+  FaRightFromBracket,
   FaTrashCan,
   FaTrophy,
 } from 'react-icons/fa6';
@@ -127,6 +128,7 @@ export const ICONS = {
   fire: { icon: FaFire, color: '#f97316', label: 'Streak' },
   'fire-light': { icon: FaFire, color: '#fde68a', label: 'Streak' },
   trash: { icon: FaTrashCan, color: null, label: 'Delete' },
+  logout: { icon: FaRightFromBracket, color: null, label: 'Sign out' },
   up: { icon: FaArrowUp, color: null, label: 'Up' },
   down: { icon: FaArrowDown, color: null, label: 'Down' },
   prev: { icon: FaChevronLeft, color: null, label: 'Previous' },

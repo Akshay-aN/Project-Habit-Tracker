@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import Donut from './Donut.tsx';
 import Icon, { HabitIcon } from './Icon.tsx';
-import { friendlyDate, shiftKey } from '../lib/dates.ts';
+import { friendlyDate, isScheduledOn, shiftKey } from '../lib/dates.ts';
 import { streakInfo } from '../lib/stats.ts';
 import type { ByHabit, Habit } from '../types.ts';
 
@@ -11,32 +11,26 @@ interface TodayViewProps {
   toggle: (habitId: string, dateKey: string) => void;
   todayKey: string;
   perfectStreak: number;
-  backupDue: boolean;
-  onBackup: () => void;
   goSettings: () => void;
 }
 
-export default function TodayView({ habits, byHabit, toggle, todayKey, perfectStreak, backupDue, onBackup, goSettings }: TodayViewProps) {
+export default function TodayView({ habits: allHabits, byHabit, toggle, todayKey, perfectStreak, goSettings }: TodayViewProps) {
   const [day, setDay] = useState(todayKey);
-  useEffect(() => setDay(todayKey), [todayKey]);
+  // When midnight passes, jump to the new today (React's pattern for resetting state when a prop changes).
+  const [shownToday, setShownToday] = useState(todayKey);
+  if (shownToday !== todayKey) {
+    setShownToday(todayKey);
+    setDay(todayKey);
+  }
 
+  // Only the habits scheduled on this weekday.
+  const habits = allHabits.filter((h) => isScheduledOn(h.days, day));
   const done = habits.filter((h) => byHabit.get(h.id)?.has(day)).length;
   const left = habits.length - done;
   const all = habits.length > 0 && left === 0;
 
   return (
     <section className="page today-page">
-      {backupDue && (
-        <div className="banner">
-          <span>
-            <Icon name="save" className="inline-icon" /> It's been a while since your last backup. Your data lives only on this device.
-          </span>
-          <button className="btn small" onClick={onBackup}>
-            Back up now
-          </button>
-        </div>
-      )}
-
       <div className="day-nav">
         <button className="icon-btn" onClick={() => setDay(shiftKey(day, -1))} aria-label="Previous day">
           <Icon name="prev" />
@@ -68,7 +62,7 @@ export default function TodayView({ habits, byHabit, toggle, todayKey, perfectSt
           <h3>
             {all ? (
               <>
-                Perfect day! <Icon name="star" className="inline-icon" />
+                All done! <Icon name="star" className="inline-icon" />
               </>
             ) : done === 0 ? (
               <>
@@ -80,7 +74,7 @@ export default function TodayView({ habits, byHabit, toggle, todayKey, perfectSt
           </h3>
           <p className="muted">
             {all
-              ? 'Every habit done. Amazing discipline.'
+              ? 'Every habit for this day is done. Amazing discipline.'
               : `${left} habit${left === 1 ? '' : 's'} left${day === todayKey ? ' today' : ''}.`}
           </p>
           <p className="streak-pill">
@@ -89,13 +83,15 @@ export default function TodayView({ habits, byHabit, toggle, todayKey, perfectSt
         </div>
       </div>
 
-      {!habits.length && (
+      {!allHabits.length ? (
         <p className="empty">
           No habits yet.{' '}
           <button className="link" onClick={goSettings}>
             Add your first habit
           </button>
         </p>
+      ) : (
+        !habits.length && <p className="empty">Nothing is scheduled for this day. Enjoy the rest!</p>
       )}
 
       <ul className="habit-list">

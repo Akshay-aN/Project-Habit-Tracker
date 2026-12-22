@@ -1305,9 +1305,6 @@ table.grid.compact .goal-col {
   background: var(--accent-soft);
   border-color: var(--accent);
 }
-.goal-input {
-  width: 4.2rem;
-}
 .row-actions {
   display: flex;
   gap: 0.25rem;
@@ -1316,26 +1313,6 @@ table.grid.compact .goal-col {
   margin-top: 0.5rem;
   padding-top: 0.75rem;
   border-top: 1px solid var(--border);
-}
-@media (max-width: 520px) {
-  .habit-editor li {
-    flex-wrap: wrap;
-  }
-  .habit-editor li > input:nth-child(2) {
-    flex: 1 1 calc(100% - 8rem);
-  }
-  .row-actions {
-    margin-left: auto;
-  }
-  .habit-add {
-    flex-wrap: wrap;
-  }
-  .habit-add > input:nth-child(2) {
-    flex: 1 1 calc(100% - 8rem);
-  }
-  .habit-add .btn {
-    flex: 1;
-  }
 }
 .field {
   display: flex;
@@ -1414,33 +1391,6 @@ table.grid.compact .goal-col {
   }
   main {
     padding: 0.75rem;
-  }
-}
-
-/* habit editor: one compact row per habit on phones */
-@media (max-width: 520px) {
-  .habit-editor li {
-    flex-wrap: nowrap;
-    gap: 0.3rem;
-  }
-  .habit-editor li > input:nth-child(2) {
-    flex: 1 1 0;
-  }
-  .habit-editor .icon-picker-btn {
-    width: 2.5rem;
-  }
-  .habit-editor .goal-input {
-    width: 3.1rem;
-    padding: 0.5rem 0.3rem;
-  }
-  .habit-editor .row-actions {
-    margin-left: 0;
-    gap: 2px;
-  }
-  .habit-editor .icon-btn.sm {
-    width: 28px;
-    height: 34px;
-    font-size: 0.9rem;
   }
 }
 
@@ -1539,5 +1489,111 @@ table.grid.compact .goal-col {
     top: auto;
     bottom: 1rem;
     right: 1rem;
+  }
+}
+
+/* Month grid: a day the habit isn't scheduled on (still tickable, doesn't count toward the goal) */
+.cb.off:not(.on) {
+  border-style: dashed;
+  opacity: 0.45;
+}
+.cb.off.on {
+  opacity: 0.6;
+}
+
+/* Weekday picker in Settings */
+.weekday-picker {
+  display: flex;
+  gap: 3px;
+  flex: none;
+}
+.weekday-picker button {
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.weekday-picker button[aria-pressed='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.weekday-picker button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.habit-editor li,
+.habit-add {
+  flex-wrap: wrap;
+}
+.account-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+/* Sign-out button: styled like the theme switch (round in the phone top bar, a row in the desktop sidebar) */
+.theme-toggle.sign-out {
+  margin-left: 0.4rem;
+}
+@media (min-width: 700px) {
+  .theme-toggle.sign-out {
+    margin: 0;
+  }
+  .side-collapsed .topbar:not(.peek):not(:has(:focus-visible)) .sign-out .theme-label {
+    opacity: 0;
+  }
+}
+
+/* Narrow screens: icon, name and buttons on the first line; the day picker gets its own full-width line */
+/* The card is measured (not the list or form themselves), so both the habit rows and the add form switch layout. */
+.habits-card {
+  container-type: inline-size;
+}
+@container (max-width: 560px) {
+  .habit-editor li,
+  .habit-add {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'icon name actions'
+      'days days days';
+    row-gap: 0.45rem;
+  }
+  .habit-editor li {
+    padding-bottom: 0.6rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .habit-editor li:last-child {
+    border-bottom: 0;
+  }
+  .habit-editor li > .icon-picker,
+  .habit-add > .icon-picker {
+    grid-area: icon;
+  }
+  .habit-editor li > input,
+  .habit-add > input {
+    grid-area: name;
+    min-width: 0;
+    width: 100%;
+  }
+  .habit-editor li > .row-actions,
+  .habit-add > .btn {
+    grid-area: actions;
+  }
+  .habit-editor li > .weekday-picker,
+  .habit-add > .weekday-picker {
+    grid-area: days;
+  }
+  .weekday-picker button {
+    flex: 1;
+    width: auto;
   }
 }

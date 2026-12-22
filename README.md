@@ -29,7 +29,7 @@ api/   ASP.NET Core (.NET 10) backend
 ```
 cd web
 npm ci
-npm run dev           # dev server
+npm run dev           # dev server at http://localhost:5173 (start the API first; /api is proxied to it)
 npm test              # Vitest
 npm run lint          # ESLint
 npm run format        # Prettier

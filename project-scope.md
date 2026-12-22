@@ -73,7 +73,6 @@ An AI coach that suggests the best plan for each user is planned for a later pha
 
 ## Open Questions
 1. Hosting and email provider (see `tech-stack.md`).
-2. UI libraries: keep the old project's plain CSS and hand-made charts, or switch to Tailwind + shadcn/ui and Recharts? (See `docs/old-project-review.md`.)
 
 ## Future Scope
 - **AI coach:** suggests a personalised habit plan and adjusts goals based on progress. Deferred for now.

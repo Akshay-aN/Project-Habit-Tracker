@@ -1,8 +1,8 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
 import Donut from './Donut.tsx';
 import MonthNav from './MonthNav.tsx';
 import Icon, { HabitIcon } from './Icon.tsx';
-import { DOW, WEEK_COLORS, dateKey } from '../lib/dates.ts';
+import { DOW, WEEK_COLORS, dateKey, isScheduledOn } from '../lib/dates.ts';
 import { monthStats, type MonthStats } from '../lib/stats.ts';
 import type { ByHabit, Habit, WeekColor, YearMonth } from '../types.ts';
 
@@ -23,13 +23,19 @@ interface MonthViewProps {
 export default function MonthView({ habits, byHabit, toggle, todayKey, view, setView, wide }: MonthViewProps) {
   const { y, m } = view;
   const s = monthStats(habits, byHabit, y, m);
-  const [week, setWeek] = useState(0);
-
-  // On phones, open on the week that contains today.
-  useEffect(() => {
+  // On phones, open on the week that contains today. Reset when the month or today changes
+  // (React's pattern for resetting state when props change).
+  const todaysWeek = () => {
     const [ty, tm, td] = todayKey.split('-').map(Number);
-    setWeek(ty === y && tm - 1 === m ? Math.floor((td - 1) / 7) : 0);
-  }, [y, m, todayKey]);
+    return ty === y && tm - 1 === m ? Math.floor((td - 1) / 7) : 0;
+  };
+  const [week, setWeek] = useState(todaysWeek);
+  const shownFor = `${y}-${m}-${todayKey}`;
+  const [weekFor, setWeekFor] = useState(shownFor);
+  if (weekFor !== shownFor) {
+    setWeekFor(shownFor);
+    setWeek(todaysWeek());
+  }
 
   if (!habits.length) {
     return (
@@ -68,17 +74,7 @@ export default function MonthView({ habits, byHabit, toggle, todayKey, view, set
 
       <div className="card grid-card">
         <div className="grid-scroll">
-          <GridTable
-            s={s}
-            habits={habits}
-            byHabit={byHabit}
-            toggle={toggle}
-            todayKey={todayKey}
-            y={y}
-            m={m}
-            weekIdx={weekIdx}
-            wide={wide}
-          />
+          <GridTable s={s} byHabit={byHabit} toggle={toggle} todayKey={todayKey} y={y} m={m} weekIdx={weekIdx} wide={wide} />
         </div>
       </div>
 
@@ -89,7 +85,6 @@ export default function MonthView({ habits, byHabit, toggle, todayKey, view, set
 
 interface GridTableProps {
   s: MonthStats;
-  habits: Habit[];
   byHabit: ByHabit;
   toggle: (habitId: string, dateKey: string) => void;
   todayKey: string;
@@ -104,7 +99,7 @@ interface WeekCol {
   c: WeekColor;
 }
 
-function GridTable({ s, habits, byHabit, toggle, todayKey, y, m, weekIdx, wide }: GridTableProps) {
+function GridTable({ s, byHabit, toggle, todayKey, y, m, weekIdx, wide }: GridTableProps) {
   const weeks: WeekCol[] = weekIdx.map((i) => ({ i, days: s.weeks[i], c: WEEK_COLORS[i] }));
   const cols = weeks.flatMap((w) => w.days.map((d) => ({ d, w })));
   const extra = wide ? 2 : 1;
@@ -151,7 +146,8 @@ function GridTable({ s, habits, byHabit, toggle, todayKey, y, m, weekIdx, wide }
       <tbody>
         {s.perHabit.map(({ habit, done, goal, pct: p }) => {
           const set = byHabit.get(habit.id);
-          const weekDone = cols.reduce((n, { d }) => n + (set?.has(dateKey(y, m, d)) ? 1 : 0), 0);
+          const scheduledCols = cols.filter(({ d }) => isScheduledOn(habit.days, dateKey(y, m, d)));
+          const weekDone = scheduledCols.filter(({ d }) => set?.has(dateKey(y, m, d))).length;
           return (
             <tr key={habit.id}>
               <th className="sticky habit-col habit-name" scope="row" title={habit.name}>
@@ -162,15 +158,17 @@ function GridTable({ s, habits, byHabit, toggle, todayKey, y, m, weekIdx, wide }
                 const k = dateKey(y, m, d);
                 const on = !!set?.has(k);
                 const future = k > todayKey;
+                // Days the habit isn't scheduled on are greyed out but can still be ticked; they don't count toward the goal.
+                const off = !isScheduledOn(habit.days, k);
                 return (
                   <td key={d} style={{ background: w.c.soft }} className={k === todayKey ? 'today' : ''}>
                     <button
-                      className={`cb ${on ? 'on' : ''}`}
+                      className={`cb ${on ? 'on' : ''} ${off ? 'off' : ''}`}
                       style={wk(w.c.strong)}
                       disabled={future}
                       aria-pressed={on}
-                      aria-label={`${habit.name}, day ${d}${future ? ' (future)' : ''}`}
-                      title={future ? 'Future day' : undefined}
+                      aria-label={`${habit.name}, day ${d}${future ? ' (future)' : off ? ' (not scheduled)' : ''}`}
+                      title={future ? 'Future day' : off ? "Not scheduled (doesn't count toward the goal)" : undefined}
                       onClick={() => toggle(habit.id, k)}
                     >
                       {on && <Icon name="tick" />}
@@ -192,7 +190,7 @@ function GridTable({ s, habits, byHabit, toggle, todayKey, y, m, weekIdx, wide }
                 </>
               ) : (
                 <td className="goal-col">
-                  {weekDone}/{cols.length}
+                  {weekDone}/{scheduledCols.length}
                 </td>
               )}
             </tr>
@@ -219,7 +217,7 @@ function GridTable({ s, habits, byHabit, toggle, todayKey, y, m, weekIdx, wide }
         <tr className="sum-row">
           <th className="sticky habit-col">Habits Incomplete</th>
           {cols.map(({ d }) => (
-            <td key={d}>{habits.length - s.perDay[d]}</td>
+            <td key={d}>{s.scheduledPerDay[d] - s.perDay[d]}</td>
           ))}
           {wide ? (
             <>

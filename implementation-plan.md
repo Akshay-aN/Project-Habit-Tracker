@@ -19,11 +19,11 @@ Based on `project-scope.md` and `tech-stack.md`. Each phase ends with something 
 10. ✅ Tick endpoints: tick or untick any past date (future dates blocked), and fetch a month of ticks.
 11. ✅ Work out "today" in each user's time zone; add xUnit tests.
 
-## Phase 3: Frontend core
-12. App shell: routing, Tailwind + shadcn/ui, light/dark theme, TanStack Query, sign-in and register pages.
-13. Today checklist: only the habits scheduled today; ticks show on screen instantly.
-14. Monthly grid: habits × days, non-scheduled days greyed out, past days can be ticked.
-15. Settings: add, edit and archive habits (icon picker, weekday picker).
+## Phase 3: Frontend core (done; kept the old UI, see tech-stack.md)
+12. ✅ App shell: sign-in and register pages, session handling, light/dark theme, data from the API (old UI and tab navigation kept).
+13. ✅ Today checklist: only the habits scheduled today; ticks show on screen instantly.
+14. ✅ Monthly grid: habits × days, non-scheduled days greyed out, past days can be ticked.
+15. ✅ Settings: add, edit and archive habits (icon picker, weekday picker).
 
 ## Phase 4: Streaks and badges
 16. Port the `stats.ts` streak rules to C#; write xUnit tests matching the old project's behaviour.

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { repo, requestPersistentStorage, buildBackup, parseBackup } from './storage/repository.ts';
-import { toKey, daysInMonth } from './lib/dates.ts';
+import { repo, buildBackup, parseBackup } from './storage/repository.ts';
+import { errorText, isSignedOutError } from './lib/api.ts';
+import { toKey, daysInMonth, EVERY_DAY, isScheduledOn } from './lib/dates.ts';
 import { buildByHabit, computeBadges, perfectDays, streakInfo } from './lib/stats.ts';
 import { downloadFile, buildReminderIcs, buildMonthCsv } from './lib/files.ts';
 import TodayView from './components/TodayView.tsx';
@@ -10,7 +11,7 @@ import BadgesView from './components/BadgesView.tsx';
 import SettingsView, { type BeforeInstallPromptEvent, type NewHabit } from './components/SettingsView.tsx';
 import Celebration from './components/Celebration.tsx';
 import Icon, { type IconName } from './components/Icon.tsx';
-import type { Badge, ByHabit, CheckKey, Habit, NotifState, Settings, YearMonth } from './types.ts';
+import type { AuthUser, ByHabit, CheckKey, Habit, NotifState, Settings, StoredData, YearMonth } from './types.ts';
 
 const DEFAULT_HABITS: Habit[] = (
   [
@@ -25,7 +26,7 @@ const DEFAULT_HABITS: Habit[] = (
     ['planning', 'Planning'],
     ['sleep', 'Sleep'],
   ] as const
-).map(([emoji, name], i) => ({ id: `h${i + 1}`, emoji, name, goal: 31, order: i }));
+).map(([emoji, name], i) => ({ id: `h${i + 1}`, emoji, name, days: [...EVERY_DAY], order: i, archivedAt: null }));
 
 const DEFAULT_SETTINGS: Settings = {
   seeded: false,
@@ -81,16 +82,56 @@ async function showNotification(title: string, body: string): Promise<void> {
   else new Notification(title, opts);
 }
 
-const errorMessage = (e: unknown): string => (e instanceof Error ? e.message : 'Something went wrong.');
+const byOrder = (a: Habit, b: Habit) => a.order - b.order;
+const browserTimeZone = (): string | null => Intl.DateTimeFormat().resolvedOptions().timeZone || null;
 
-export default function App() {
+/**
+ * Loads the account's data. A brand-new account gets the starter habits. On the first run, badges
+ * already earned are recorded as seen, so old progress doesn't trigger a flood of celebrations.
+ */
+async function loadAccount(): Promise<{ habits: Habit[]; checks: CheckKey[]; settings: Settings }> {
+  const data: StoredData = await repo.loadAll();
+  let settings: Settings = { ...DEFAULT_SETTINGS, ...(data.settings ?? {}) };
+  let habits = data.habits;
+
+  if (!settings.seeded && habits.length === 0) {
+    habits = DEFAULT_HABITS;
+    settings = { ...settings, seeded: true };
+    await repo.replaceAll({ habits, checks: data.checks, settings });
+  }
+
+  if (settings.seenBadges === null) {
+    const active = habits.filter((h) => !h.archivedAt);
+    const byHabit = buildByHabit(data.checks);
+    const earned = computeBadges(active, byHabit, data.checks.length, perfectDays(active, byHabit), toKey(new Date()))
+      .filter((b) => b.earned)
+      .map((b) => b.id);
+    settings = { ...settings, seenBadges: earned };
+  }
+
+  // "Today" on the server follows the user's time zone, so keep it in step with this device.
+  const tz = browserTimeZone();
+  if (tz && tz !== data.timeZone) repo.saveTimeZone(tz).catch(console.error);
+
+  return { habits: [...habits].sort(byOrder), checks: data.checks, settings };
+}
+
+interface AppProps {
+  user: AuthUser;
+  onSignOut: (allDevices: boolean) => void;
+  /** Called when the API says the session is gone (expired, signed out elsewhere, deactivated). */
+  onSessionEnded: () => void;
+}
+
+export default function App({ user, onSignOut, onSessionEnded }: AppProps) {
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [habits, setHabits] = useState<Habit[]>([]);
+  const [loadCount, setLoadCount] = useState(0);
+  /** All habits, archived ones included (they're kept for history and backups). */
+  const [allHabits, setAllHabits] = useState<Habit[]>([]);
   const [checks, setChecks] = useState<Set<CheckKey>>(() => new Set());
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [tab, setTab] = useState<TabId>('today');
-  const [celebrate, setCelebrate] = useState<Badge[]>([]);
   const [toast, setToast] = useState<string | null>(null);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [notifState, setNotifState] = useState<NotifState>(() => (notifSupported() ? Notification.permission : 'unsupported'));
@@ -105,39 +146,49 @@ export default function App() {
   const standaloneMedia = useMedia('(display-mode: standalone)');
   const isStandalone = standaloneMedia || (navigator as Navigator & { standalone?: boolean }).standalone === true;
 
-  // ---------- load ----------
+  const flash = useCallback((msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 2600);
+  }, []);
+
+  // ---------- load (again after a failed save, so the screen matches the server) ----------
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      try {
-        void requestPersistentStorage();
-        const data = await repo.loadAll();
-        let s: Settings = { ...DEFAULT_SETTINGS, ...(data.settings ?? {}) };
-        let hs = data.habits;
-        if (!s.seeded && hs.length === 0) {
-          hs = DEFAULT_HABITS;
-          await repo.saveHabits(hs);
-          s = { ...s, seeded: true };
-          await repo.saveSettings(s);
-        }
+    loadAccount()
+      .then(({ habits, checks: cs, settings: s }) => {
         if (cancelled) return;
-        setHabits([...hs].sort((a, b) => a.order - b.order));
-        setChecks(new Set(data.checks));
+        setAllHabits(habits);
+        setChecks(new Set(cs));
         setSettings(s);
         setLoaded(true);
-      } catch (e) {
-        console.error(e);
-        setError('Could not open on-device storage. If you are in private browsing mode, switch to a normal window.');
-      }
-    })();
+      })
+      .catch((e: unknown) => {
+        if (cancelled) return;
+        if (isSignedOutError(e)) onSessionEnded();
+        else setError(errorText(e));
+      });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [loadCount, onSessionEnded]);
+
+  /** Changes show on screen at once; if the server then refuses one, reload the truth from the server. */
+  const saveFailed = useCallback(
+    (e: unknown) => {
+      console.error(e);
+      if (isSignedOutError(e)) {
+        onSessionEnded();
+        return;
+      }
+      flash(`Couldn't save: ${errorText(e)}`);
+      setLoadCount((n) => n + 1);
+    },
+    [flash, onSessionEnded]
+  );
 
   useEffect(() => {
-    if (loaded) repo.saveSettings(settings).catch(console.error);
-  }, [settings, loaded]);
+    if (loaded) repo.saveSettings(settings).catch(saveFailed);
+  }, [settings, loaded, saveFailed]);
 
   const updateSettings = useCallback((patch: Partial<Settings>) => setSettings((s) => ({ ...s, ...patch })), []);
 
@@ -184,6 +235,7 @@ export default function App() {
   }, []);
 
   // ---------- derived data ----------
+  const habits = useMemo(() => allHabits.filter((h) => !h.archivedAt), [allHabits]);
   const byHabit = useMemo(() => buildByHabit(checks), [checks]);
   const perfect = useMemo(() => perfectDays(habits, byHabit), [habits, byHabit]);
   const perfectStreak = useMemo(() => streakInfo(perfect, todayKey).current, [perfect, todayKey]);
@@ -192,19 +244,17 @@ export default function App() {
     [habits, byHabit, checks, perfect, todayKey]
   );
   const seen = useMemo(() => new Set(settings.seenBadges ?? []), [settings.seenBadges]);
-
-  // New badges -> celebration (silent on first run so old progress doesn't flood the screen)
-  useEffect(() => {
-    if (!loaded) return;
-    const fresh = badges.filter((b) => b.earned && !seen.has(b.id));
-    if (!fresh.length && settings.seenBadges) return;
-    if (settings.seenBadges) setCelebrate((q) => [...q, ...fresh.filter((b) => !q.some((x) => x.id === b.id))]);
-    updateSettings({ seenBadges: [...seen, ...fresh.map((b) => b.id)] });
-  }, [badges, loaded]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Newly earned badges wait here for their celebration; closing one marks it as seen.
+  const fresh = useMemo(() => badges.filter((b) => b.earned && !seen.has(b.id)), [badges, seen]);
+  const closeCelebration = () => {
+    if (fresh.length) updateSettings({ seenBadges: [...seen, fresh[0].id] });
+  };
 
   // ---------- reminders while the app is open / in the background ----------
   const live = useRef<{ settings: Settings; habits: Habit[]; byHabit: ByHabit }>({ settings, habits, byHabit });
-  live.current = { settings, habits, byHabit };
+  useEffect(() => {
+    live.current = { settings, habits, byHabit };
+  }, [settings, habits, byHabit]);
   useEffect(() => {
     if (!loaded) return;
     const tick = async () => {
@@ -215,7 +265,7 @@ export default function App() {
       if (s.lastNotified === tk) return;
       const [h, mi] = s.reminderTime.split(':').map(Number);
       if (now.getHours() * 60 + now.getMinutes() < h * 60 + mi) return;
-      const left = hs.filter((x) => !bh.get(x.id)?.has(tk)).length;
+      const left = hs.filter((x) => isScheduledOn(x.days, tk) && !bh.get(x.id)?.has(tk)).length;
       updateSettings({ lastNotified: tk });
       if (left > 0) {
         await showNotification('⏰ Habit reminder', `${left} habit${left === 1 ? '' : 's'} left today. Keep your streak alive! 🔥`).catch(
@@ -228,44 +278,40 @@ export default function App() {
     return () => clearInterval(id);
   }, [loaded, updateSettings]);
 
-  const flash = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(null), 2600);
-  };
-
   // ---------- actions ----------
-  const toggle = useCallback((habitId: string, k: string) => {
+  const toggle = (habitId: string, k: string) => {
     if (k > toKey(new Date())) return;
     const key = `${habitId}|${k}`;
+    const done = !checks.has(key);
     setChecks((prev) => {
       const next = new Set(prev);
-      const done = !next.has(key);
       if (done) next.add(key);
       else next.delete(key);
-      repo.setCheck(habitId, k, done).catch(console.error);
       return next;
     });
-  }, []);
+    repo.setCheck(habitId, k, done).catch(saveFailed);
+  };
 
   const saveHabit = (h: Habit) => {
-    setHabits((hs) => hs.map((x) => (x.id === h.id ? h : x)));
-    repo.saveHabits([h]).catch(console.error);
+    setAllHabits((hs) => hs.map((x) => (x.id === h.id ? h : x)));
+    repo.updateHabit(h).catch(saveFailed);
   };
   const addHabit = (h: NewHabit) => {
     const habit: Habit = {
       ...h,
       id: `h${Date.now().toString(36)}`,
-      order: habits.length ? Math.max(...habits.map((x) => x.order)) + 1 : 0,
+      order: allHabits.length ? Math.max(...allHabits.map((x) => x.order)) + 1 : 0,
+      archivedAt: null,
     };
-    setHabits((hs) => [...hs, habit]);
-    repo.saveHabits([habit]).catch(console.error);
+    setAllHabits((hs) => [...hs, habit]);
+    repo.createHabit(habit).catch(saveFailed);
     flash(`Added “${habit.name}”`);
   };
   const deleteHabit = (h: Habit) => {
-    if (!window.confirm(`Delete “${h.name}” and all of its history? This can't be undone.`)) return;
-    setHabits((hs) => hs.filter((x) => x.id !== h.id));
-    setChecks((prev) => new Set([...prev].filter((k) => !k.startsWith(`${h.id}|`))));
-    repo.deleteHabit(h.id).catch(console.error);
+    if (!window.confirm(`Delete “${h.name}”? It disappears from your lists and badges, but its history is kept.`)) return;
+    const archivedAt = new Date().toISOString();
+    setAllHabits((hs) => hs.map((x) => (x.id === h.id ? { ...x, archivedAt } : x)));
+    repo.archiveHabit(h.id).catch(saveFailed);
   };
   const moveHabit = (id: string, dir: -1 | 1) => {
     const list = [...habits];
@@ -273,16 +319,16 @@ export default function App() {
     const j = i + dir;
     if (i < 0 || j < 0 || j >= list.length) return;
     [list[i], list[j]] = [list[j], list[i]];
-    const re = list.map((x, n) => ({ ...x, order: n }));
-    setHabits(re);
-    repo.saveHabits(re).catch(console.error);
+    const order = new Map(list.map((x, n) => [x.id, n]));
+    setAllHabits((hs) => hs.map((x) => (order.has(x.id) ? { ...x, order: order.get(x.id)! } : x)).sort(byOrder));
+    repo.reorderHabits(list.map((x) => x.id)).catch(saveFailed);
   };
 
   const exportBackup = () => {
     const now = new Date().toISOString();
     downloadFile(
       `habit-tracker-backup-${todayKey}.json`,
-      buildBackup({ habits, checks, settings: { ...settings, lastBackup: now } }),
+      buildBackup({ habits: allHabits, checks, settings: { ...settings, lastBackup: now } }),
       'application/json'
     );
     updateSettings({ lastBackup: now });
@@ -292,17 +338,18 @@ export default function App() {
     try {
       const data = parseBackup(await file.text());
       if (
-        !window.confirm(`Restore ${data.habits.length} habits and ${data.checks.length} check-ins? This replaces the data on this device.`)
+        !window.confirm(
+          `Restore ${data.habits.length} habits and ${data.checks.length} check-ins? This replaces all the data in your account.`
+        )
       )
         return;
-      const s: Settings = { ...DEFAULT_SETTINGS, ...data.settings, seeded: true };
+      const s: Settings = { ...DEFAULT_SETTINGS, ...data.settings, seeded: true, seenBadges: null };
       await repo.replaceAll({ habits: data.habits, checks: data.checks, settings: s });
-      setHabits([...data.habits].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)));
-      setChecks(new Set(data.checks));
-      setSettings(s);
+      setLoadCount((n) => n + 1);
       flash('Backup restored');
     } catch (e) {
-      window.alert(errorMessage(e) || 'Could not read that file.');
+      if (isSignedOutError(e)) onSessionEnded();
+      else window.alert(errorText(e) || 'Could not read that file.');
     }
   };
   const exportCsv = () => {
@@ -327,9 +374,7 @@ export default function App() {
     }
   };
   const testNotification = () => {
-    showNotification('⏰ Habit reminder', 'This is how your daily reminder will look.').catch((e: unknown) =>
-      window.alert(errorMessage(e))
-    );
+    showNotification('⏰ Habit reminder', 'This is how your daily reminder will look.').catch((e: unknown) => window.alert(errorText(e)));
   };
   const install = async () => {
     if (!installPrompt) return;
@@ -338,20 +383,29 @@ export default function App() {
     setInstallPrompt(null);
   };
 
-  const backupDue = checks.size > 20 && (!settings.lastBackup || Date.now() - new Date(settings.lastBackup).getTime() > 7 * 864e5);
-
-  if (error)
+  if (error) {
     return (
       <div className="center-msg">
         <p>{error}</p>
+        <button
+          className="btn"
+          onClick={() => {
+            setError(null);
+            setLoadCount((n) => n + 1);
+          }}
+        >
+          Try again
+        </button>
       </div>
     );
-  if (!loaded)
+  }
+  if (!loaded) {
     return (
       <div className="center-msg">
         <p>Loading…</p>
       </div>
     );
+  }
 
   return (
     <div className={`app ${sidebarCollapsed ? 'side-collapsed' : 'side-expanded'}`}>
@@ -406,6 +460,16 @@ export default function App() {
           <Icon name={dark ? 'sun' : 'moon'} />
           <span className="theme-label">{dark ? 'Light mode' : 'Dark mode'}</span>
         </button>
+        <button
+          type="button"
+          className="theme-toggle sign-out"
+          onClick={() => onSignOut(false)}
+          aria-label={`Sign out (${user.email})`}
+          title={`Sign out (${user.email})`}
+        >
+          <Icon name="logout" />
+          <span className="theme-label">Sign out</span>
+        </button>
       </header>
 
       <main>
@@ -416,8 +480,6 @@ export default function App() {
             toggle={toggle}
             todayKey={todayKey}
             perfectStreak={perfectStreak}
-            backupDue={backupDue}
-            onBackup={exportBackup}
             goSettings={() => setTab('settings')}
           />
         )}
@@ -430,6 +492,8 @@ export default function App() {
         {tab === 'badges' && <BadgesView badges={badges} habits={habits} seen={seen} />}
         {tab === 'settings' && (
           <SettingsView
+            user={user}
+            onSignOut={onSignOut}
             habits={habits}
             onSaveHabit={saveHabit}
             onAddHabit={addHabit}
@@ -457,9 +521,7 @@ export default function App() {
           {toast}
         </div>
       )}
-      {celebrate.length > 0 && (
-        <Celebration badge={celebrate[0]} more={celebrate.length - 1} onClose={() => setCelebrate((q) => q.slice(1))} />
-      )}
+      {fresh.length > 0 && <Celebration badge={fresh[0]} more={fresh.length - 1} onClose={closeCelebration} />}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { goalFor } from './stats.ts';
 import type { ByHabit, Habit } from '../types.ts';
 
 export function downloadFile(filename: string, content: string | Blob, type: string): void {
@@ -57,7 +58,7 @@ export function buildMonthCsv(habits: Habit[], byHabit: ByHabit, y: number, m: n
   const rows = habits.map((h) => {
     const set = byHabit.get(h.id) ?? new Set<string>();
     const cells = Array.from({ length: dim }, (_, i) => (set.has(`${y}-${p(m + 1)}-${p(i + 1)}`) ? 1 : 0));
-    return [esc(h.name), ...cells, cells.reduce<number>((a, b) => a + b, 0), Math.min(h.goal || 31, dim)];
+    return [esc(h.name), ...cells, cells.reduce<number>((a, b) => a + b, 0), goalFor(h, y, m)];
   });
   return '\uFEFF' + [head, ...rows].map((r) => r.join(',')).join('\r\n');
 }

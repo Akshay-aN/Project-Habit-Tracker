@@ -37,6 +37,30 @@ export const keyFromDayNum = (n: number): string => {
 };
 export const shiftKey = (k: string, days: number): string => keyFromDayNum(dayNum(k) + days);
 
+// ---------- weekdays ----------
+// Habits are scheduled on weekdays numbered like Date.getDay(): 0 = Sunday … 6 = Saturday.
+export const EVERY_DAY: readonly number[] = [0, 1, 2, 3, 4, 5, 6];
+export const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** Weekday of a date key. Day 0 (1970-01-01) was a Thursday. */
+export const weekdayOf = (k: string): number => (((dayNum(k) + 4) % 7) + 7) % 7;
+
+/** True when a habit with these weekdays is scheduled on the date. */
+export const isScheduledOn = (days: readonly number[], k: string): boolean => days.includes(weekdayOf(k));
+
+/** "Every day", "Weekdays", "Weekends" or e.g. "Mon, Wed, Fri". */
+export function describeDays(days: readonly number[]): string {
+  const set = new Set(days);
+  if (set.size === 7) return 'Every day';
+  if (set.size === 5 && ![0, 6].some((d) => set.has(d))) return 'Weekdays';
+  if (set.size === 2 && set.has(0) && set.has(6)) return 'Weekends';
+  // List Monday first, Sunday last.
+  return [1, 2, 3, 4, 5, 6, 0]
+    .filter((d) => set.has(d))
+    .map((d) => WEEKDAY_SHORT[d])
+    .join(', ');
+}
+
 // Weeks as in a printed tracker: 1–7, 8–14, 15–21, 22–28, 29–end.
 export function monthWeeks(y: number, m: number): number[][] {
   const n = daysInMonth(y, m);

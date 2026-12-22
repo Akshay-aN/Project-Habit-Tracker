@@ -2,11 +2,15 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 // base './' so the built app works from any folder or sub-path (GitHub Pages, Netlify, IIS…)
+const apiTarget = process.env.API_URL ?? 'http://localhost:5050';
+
 export default defineConfig({
   plugins: [react()],
   base: './',
-  server: { host: true },
-  preview: { host: true },
+  // The API runs separately (dotnet run, port 5050). Proxying /api keeps the app and API on one
+  // origin, so the session cookie is first-party and no CORS is needed.
+  server: { host: true, proxy: { '/api': apiTarget } },
+  preview: { host: true, proxy: { '/api': apiTarget } },
   build: {
     rollupOptions: {
       // The service worker is written in TypeScript (src/sw.ts) and built to a fixed name, dist/sw.js.

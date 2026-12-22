@@ -7,9 +7,9 @@ See `project-scope.md` for features and requirements.
 | Layer | Choice |
 |---|---|
 | Frontend | React + TypeScript, built with Vite |
-| UI | Tailwind CSS + shadcn/ui |
-| Server data | TanStack Query |
-| Charts | Recharts |
+| UI | The old project's plain CSS, hand-made SVG charts and react-icons (decided in Phase 3) |
+| Server data | A small fetch client (`web/src/lib/api.ts`) behind the `Repository` interface |
+| Charts | Hand-made SVG (Donut, TrendChart) |
 | Installable app (PWA) | `vite-plugin-pwa` |
 | Backend | ASP.NET Core Web API on .NET 10 (LTS) |
 | Data access | Entity Framework Core |
@@ -21,11 +21,12 @@ See `project-scope.md` for features and requirements.
 | Hosting | To be confirmed |
 
 ## Frontend
-- **React + TypeScript (Vite):** same as the existing project, so its UI and `src/lib/stats.ts` logic can be reused.
-- **Tailwind CSS + shadcn/ui:** ready-made components with built-in light/dark theme.
-- **TanStack Query:** caching and refetching. A tick shows on screen instantly, before the server confirms it.
-- **Recharts:** charts for the Stats page and the admin User Progress Dashboard.
-- **vite-plugin-pwa:** install to home screen, offline loading, and the service worker that push notifications need.
+- **React + TypeScript (Vite):** the old project's app, kept and extended.
+- **UI (decided in Phase 3):** the old project's plain CSS, hand-made SVG charts and react-icons are kept instead of switching to Tailwind + shadcn/ui and Recharts. They already cover every screen; a rewrite would add work without new features.
+- **Server data:** `web/src/lib/api.ts` (fetch with the session cookie and CSRF token) and `storage/apiRepository.ts` behind the `Repository` interface. Changes show on screen at once; if the server refuses one, the app reloads its data. TanStack Query was not needed: the app loads everything in one request.
+- **Navigation:** tabs (Today, Month, Stats, Badges, Settings), as in the old app; no router.
+- **Dev proxy:** Vite forwards `/api` to the API (http://localhost:5050), so the app and API share one origin.
+- **Installable app:** the old hand-written service worker for now; `vite-plugin-pwa` is reconsidered in Phase 7 with push notifications.
 
 ## Backend
 - **ASP.NET Core Web API on .NET 10:** long-term support until November 2028.
