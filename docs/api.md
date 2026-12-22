@@ -115,3 +115,24 @@ Rules:
 |---|---|
 | `GET /data` | Everything: `{ "habits", "checks": ["habitId\|yyyy-MM-dd"], "settings", "timeZone" }`. Includes deleted habits. |
 | `PUT /data` | Restore a backup: replaces all habits, ticks and settings (the time zone is kept). Backups from the old app work: their monthly `goal` is ignored and habits become every-day habits. Future ticks are rejected. |
+
+## Admin (Admin role only)
+
+All routes are under `/api/admin`. Other users get `403`. Changes need the CSRF token like any other change.
+
+| Method and path | What it does |
+|---|---|
+| `GET /admin/users` | Every user, newest first: `{ id, email, displayName, roles, createdAt, deactivated, lockedUntil, habits, ticks, lastTick, sessions }`. `habits` counts active habits; `sessions` counts signed-in sessions. |
+| `GET /admin/users/{id}` | One user: `{ user, habits, progress, stats }`. `habits` includes deleted ones; `progress` and `stats` are what that user's `/progress` and `/stats` return. |
+| `POST /admin/users` | Body `{ "email", "password", "displayName", "admin": false }`. Creates an account (User role, plus Admin if `admin` is true). `409` if the email is taken. |
+| `PUT /admin/users/{id}` | Body `{ "email", "displayName" }`, both optional. Email is also the sign-in name. |
+| `PUT /admin/users/{id}/role` | Body `{ "admin": true }` or `false`. Everyone keeps the User role. Ends the user's sessions so the change applies at once. |
+| `POST /admin/users/{id}/deactivate` | Blocks sign-in (sign-in answers `403`, "deactivated") and ends all their sessions. Their data is kept. |
+| `POST /admin/users/{id}/activate` | Undoes deactivation, and clears a temporary lockout after wrong passwords. |
+| `POST /admin/users/{id}/reset-password` | Body `{ "password" }`. Sets a new password (same rules as sign-up) and ends their sessions. There is no email yet, so tell the user. |
+| `DELETE /admin/users/{id}` | Deletes the account with all its habits, ticks, settings and sessions. Can't be undone. |
+| `GET /admin/dashboard` | `{ today, usage, users }`: usage across all users (users, admins, deactivated, new in 30 days, active in 7 days, habits, ticks, ticks per day for 30 days) and one row per user with completion (all time and this month), best current streak, perfect-day streak, badges earned, ticks in 30 days and last tick. |
+
+- An admin can't deactivate, delete or remove the Admin role from **their own** account (`409`), so the app can't be left without an admin by accident.
+- Deactivation uses Identity's lockout with no end date. A temporary lockout (5 wrong passwords, 15 minutes) shows as `lockedUntil`.
+- Dashboard completion, streaks and badges use the same rules as each user's own Stats and Badges pages, for that user's today.

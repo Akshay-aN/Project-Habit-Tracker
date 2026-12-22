@@ -79,8 +79,9 @@ public static class AuthEndpoints
 
             var result = await signIn.PasswordSignInAsync(user, req.Password, isPersistent: req.RememberMe ?? true, lockoutOnFailure: true);
             if (result.IsLockedOut)
-                return ApiProblem.Create(StatusCodes.Status403Forbidden,
-                    "This account is locked. Try again later, or ask the admin if it has been deactivated.");
+                return ApiProblem.Create(StatusCodes.Status403Forbidden, AdminEndpoints.IsDeactivated(user)
+                    ? "This account has been deactivated. Ask the admin to reactivate it."
+                    : "Too many wrong passwords. This account is locked for 15 minutes.");
             if (!result.Succeeded)
                 return WrongCredentials();
 

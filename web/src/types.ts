@@ -114,3 +114,65 @@ export interface StatsReport {
   /** Months as yyyy-MM, oldest first. */
   months: { period: string; tally: Tally }[];
 }
+
+// ---------- Admin (GET/POST /api/admin/...) ----------
+
+export interface AdminUser {
+  id: string;
+  email: string;
+  displayName: string | null;
+  roles: string[];
+  createdAt: string;
+  deactivated: boolean;
+  /** A temporary lockout after too many wrong passwords. */
+  lockedUntil: string | null;
+  habits: number;
+  ticks: number;
+  lastTick: string | null;
+  sessions: number;
+}
+
+export interface AdminUserDetail {
+  user: AdminUser;
+  habits: Habit[];
+  progress: {
+    today: string;
+    totalTicks: number;
+    perfectDays: number;
+    perfectStreak: { current: number; best: number };
+    habits: { id: string; current: number; best: number }[];
+    badges: { id: string; group: string; earned: boolean; progress: number }[];
+  };
+  stats: StatsReport;
+}
+
+export interface UserProgressRow {
+  id: string;
+  email: string;
+  displayName: string | null;
+  deactivated: boolean;
+  habits: number;
+  allTime: Tally;
+  thisMonth: Tally;
+  bestCurrentStreak: number;
+  perfectDayStreak: number;
+  badgesEarned: number;
+  badgesTotal: number;
+  ticksLast30Days: number;
+  lastTick: string | null;
+}
+
+export interface AdminDashboard {
+  today: string;
+  usage: {
+    users: number;
+    admins: number;
+    deactivated: number;
+    newUsersLast30Days: number;
+    activeUsersLast7Days: number;
+    habits: number;
+    ticks: number;
+    last30Days: { date: string; ticks: number; users: number }[];
+  };
+  users: UserProgressRow[];
+}

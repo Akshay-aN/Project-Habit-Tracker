@@ -1622,3 +1622,115 @@ table.grid.compact .goal-col {
   font-size: 10px;
   font-weight: 600;
 }
+
+/* ---------- Admin ---------- */
+.stat-card small {
+  opacity: 0.85;
+  font-size: 0.78rem;
+}
+.pill.bad {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+.pill.warn {
+  background: #fef3c7;
+  color: #b45309;
+}
+[data-theme='dark'] .pill.bad {
+  background: #450a0a;
+  color: #fca5a5;
+}
+[data-theme='dark'] .pill.warn {
+  background: #422006;
+  color: #fcd34d;
+}
+.muted.block,
+small.block {
+  display: block;
+}
+.admin-table td {
+  vertical-align: top;
+}
+.admin-table tr.clickable {
+  cursor: pointer;
+}
+.admin-table tr.clickable:hover td {
+  background: var(--hover);
+}
+.admin-table .pill {
+  margin-left: 0.3rem;
+  font-size: 0.72rem;
+  padding: 0.1rem 0.5rem;
+}
+.admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  min-width: 15rem;
+}
+.btn.danger-text {
+  color: #dc2626;
+}
+.admin-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.75rem;
+  align-items: end;
+}
+.check-field {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding-bottom: 0.6rem;
+}
+.admin-inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.4rem;
+}
+.admin-inline input {
+  min-width: 10rem;
+  flex: 1;
+}
+.admin-msg {
+  padding: 0.6rem 0.9rem;
+  border-radius: 10px;
+  font-weight: 500;
+}
+.admin-msg.ok {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.admin-msg.bad {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+[data-theme='dark'] .admin-msg.bad {
+  background: #450a0a;
+  color: #fca5a5;
+}
+.count-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 120px;
+  padding-top: 0.5rem;
+}
+.count-bars span {
+  flex: 1;
+  min-height: 2px;
+  border-radius: 3px 3px 0 0;
+  background: var(--accent);
+}
+.stats-table tr.archived td {
+  opacity: 0.55;
+}
+.admin-badges {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: 0.4rem;
+}

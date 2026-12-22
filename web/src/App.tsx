@@ -10,6 +10,7 @@ import StatsView from './components/StatsView.tsx';
 import BadgesView from './components/BadgesView.tsx';
 import SettingsView, { type BeforeInstallPromptEvent, type NewHabit } from './components/SettingsView.tsx';
 import Celebration from './components/Celebration.tsx';
+import AdminView from './components/AdminView.tsx';
 import Icon, { type IconName } from './components/Icon.tsx';
 import type { AuthUser, ByHabit, CheckKey, Habit, NotifState, Settings, StoredData, YearMonth } from './types.ts';
 
@@ -39,7 +40,7 @@ const DEFAULT_SETTINGS: Settings = {
   sidebarCollapsed: null,
 };
 
-type TabId = 'today' | 'month' | 'stats' | 'badges' | 'settings';
+type TabId = 'today' | 'month' | 'stats' | 'badges' | 'settings' | 'admin';
 const TABS: { id: TabId; icon: IconName; label: string }[] = [
   { id: 'today', icon: 'today', label: 'Today' },
   { id: 'month', icon: 'month', label: 'Month' },
@@ -47,6 +48,7 @@ const TABS: { id: TabId; icon: IconName; label: string }[] = [
   { id: 'badges', icon: 'badges', label: 'Badges' },
   { id: 'settings', icon: 'settings', label: 'Settings' },
 ];
+const ADMIN_TAB = { id: 'admin', icon: 'admin', label: 'Admin' } as const;
 
 function useToday(): string {
   const [k, setK] = useState(() => toKey(new Date()));
@@ -433,7 +435,7 @@ export default function App({ user, onSignOut, onSessionEnded }: AppProps) {
           </button>
         </div>
         <nav className="tabs" aria-label="Main">
-          {TABS.map((t) => (
+          {(user.roles.includes('Admin') ? [...TABS, ADMIN_TAB] : TABS).map((t) => (
             <button
               key={t.id}
               className={tab === t.id ? 'active' : ''}
@@ -514,6 +516,7 @@ export default function App({ user, onSignOut, onSessionEnded }: AppProps) {
             isStandalone={isStandalone}
           />
         )}
+        {tab === 'admin' && user.roles.includes('Admin') && <AdminView me={user} onSessionEnded={onSessionEnded} />}
       </main>
 
       {toast && (

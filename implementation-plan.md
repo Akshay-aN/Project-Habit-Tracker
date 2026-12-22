@@ -35,9 +35,9 @@ Based on `project-scope.md` and `tech-stack.md`. Each phase ends with something 
 20. ✅ Stats endpoint: completion %, current and best streak, weekly and monthly trends.
 21. ✅ Stats page with weekly and monthly trend charts (hand-made SVG, not Recharts; see tech-stack.md).
 
-## Phase 6: Admin
-22. User Management: list, add, edit, deactivate (ends their sessions), delete, reset password, change role.
-23. User Progress Dashboard: each user's progress and usage across all users.
+## Phase 6: Admin (done)
+22. ✅ User Management: list, add, edit, deactivate (ends their sessions), delete, reset password, change role.
+23. ✅ User Progress Dashboard: each user's progress and usage across all users.
 
 ## Phase 7: Reminders, PWA and data
 24. Reminder-time setting; Web Push subscription; background job that sends reminders in each user's time zone.

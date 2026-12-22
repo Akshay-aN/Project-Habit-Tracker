@@ -80,3 +80,30 @@ GET {{api}}/habits?includeArchived=true
 ### 11. Sign out
 POST {{api}}/auth/logout
 X-CSRF-TOKEN: {{auth.response.body.csrfToken}}
+
+### ---------- Admin (sign in as the admin from user secrets first: request 2b) ----------
+
+### 12. All users
+# @name users
+GET {{api}}/admin/users
+
+### 13. Progress dashboard
+GET {{api}}/admin/dashboard
+
+### 14. One user's details (the first user in the list)
+GET {{api}}/admin/users/{{users.response.body.$[0].id}}
+
+### 15. Add a user
+POST {{api}}/admin/users
+Content-Type: application/json
+X-CSRF-TOKEN: {{auth.response.body.csrfToken}}
+
+{ "email": "friend@example.com", "password": "habits2026", "displayName": "Friend", "admin": false }
+
+### 16. Deactivate / reactivate the first user in the list (not yourself)
+POST {{api}}/admin/users/{{users.response.body.$[0].id}}/deactivate
+X-CSRF-TOKEN: {{auth.response.body.csrfToken}}
+
+###
+POST {{api}}/admin/users/{{users.response.body.$[0].id}}/activate
+X-CSRF-TOKEN: {{auth.response.body.csrfToken}}

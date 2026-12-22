@@ -3,6 +3,7 @@ using HabitTracker.Api.Data;
 using HabitTracker.Api.Domain;
 using HabitTracker.Api.Endpoints;
 using HabitTracker.Api.Infrastructure;
+using HabitTracker.Api.Models;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -87,6 +88,11 @@ app.MapGroup("/api")
    .MapTodayEndpoints()
    .MapProgressEndpoints()
    .MapStatsEndpoints();
+
+// Admin only: User Management and the User Progress Dashboard.
+app.MapGroup("/api/admin")
+   .RequireAuthorization(p => p.RequireRole(Roles.Admin))
+   .MapAdminEndpoints();
 
 app.Run();
 
