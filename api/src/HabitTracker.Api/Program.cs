@@ -8,7 +8,8 @@ using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Database: SQL Server by default. On a machine without it, use a local SQLite file:
+// Database: SQL Server (LocalDB) by default for local development; SQLite in production (a file
+// next to the API on Azure, see docs/deploy-azure.md). To use SQLite locally:
 //   dotnet user-secrets set "Database:Provider" "Sqlite"
 var dbProvider = builder.Configuration["Database:Provider"] ?? "SqlServer";
 var useSqlite = dbProvider.Equals("Sqlite", StringComparison.OrdinalIgnoreCase);
@@ -16,15 +17,21 @@ if (!useSqlite && !dbProvider.Equals("SqlServer", StringComparison.OrdinalIgnore
     throw new InvalidOperationException(
         $"Database:Provider '{dbProvider}' is not supported. Use 'SqlServer' or 'Sqlite'.");
 
-builder.Services.AddDbContext<AppDb>(opt =>
+if (useSqlite)
 {
-    if (useSqlite)
-        opt.UseSqlite(builder.Configuration.GetConnectionString("Sqlite"));
-    else
-        // Retries transient errors, e.g. while a paused Azure SQL free database wakes up (can take a minute).
+    var sqlite = builder.Configuration.GetConnectionString("Sqlite")
+        ?? throw new InvalidOperationException("ConnectionStrings:Sqlite is not set.");
+    SqliteSetup.EnsureFolder(sqlite);
+    // SqliteAppDb is AppDb with its own (SQLite) migrations; the app asks for AppDb everywhere.
+    builder.Services.AddDbContext<AppDb, SqliteAppDb>(opt => opt.UseSqlite(sqlite));
+}
+else
+{
+    builder.Services.AddDbContext<AppDb>(opt =>
+        // Retries transient errors, e.g. while a paused Azure SQL database wakes up.
         opt.UseSqlServer(builder.Configuration.GetConnectionString("Default"),
-            sql => sql.EnableRetryOnFailure(maxRetryCount: 6, maxRetryDelay: TimeSpan.FromSeconds(30), errorNumbersToAdd: null));
-});
+            sql => sql.EnableRetryOnFailure(maxRetryCount: 6, maxRetryDelay: TimeSpan.FromSeconds(30), errorNumbersToAdd: null)));
+}
 
 // Sign-in: ASP.NET Core Identity with sessions stored in the database (see Auth/AuthSetup.cs).
 // The first admin account comes from Admin:Email and Admin:Password, e.g.
@@ -80,14 +87,15 @@ if (app.Environment.IsDevelopment())
 
 using (var scope = app.Services.CreateScope())
 {
-    var database = scope.ServiceProvider.GetRequiredService<AppDb>().Database;
-    // The migrations are SQL Server specific, so SQLite builds its tables from the
-    // model instead. After changing a model, delete habittracker.db to recreate it.
+    var db = scope.ServiceProvider.GetRequiredService<AppDb>();
     if (useSqlite)
-        database.EnsureCreated();
-    else
-        database.Migrate();
+        SqliteSetup.RejectUnmigratedFile(db);
+    db.Database.Migrate();
 }
+
+// Local development only: replace the local data with a copy of the live data (see Data/CloudSync.cs).
+if (app.Environment.IsDevelopment() && CloudSync.IsConfigured(app.Configuration))
+    await CloudSync.RunAsync(app.Services, app.Configuration);
 
 await app.SeedRolesAndAdminAsync();
 

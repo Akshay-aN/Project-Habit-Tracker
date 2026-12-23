@@ -66,7 +66,7 @@ An AI coach that suggests the best plan for each user is planned for a later pha
 - Can be installed to the home screen as a PWA (needs HTTPS, which notifications also need).
 
 ## Tech Stack
-- See `tech-stack.md`. React + TypeScript frontend, ASP.NET Core (.NET 10) backend, SQL Server, and database-session sign-in. Hosting: Azure free tier.
+- See `tech-stack.md`. React + TypeScript frontend, ASP.NET Core (.NET 10) backend, SQLite in production (SQL Server LocalDB locally), and database-session sign-in. Hosting: Vercel (web app) and Azure free tier (API).
 
 ## Existing Project
 - Built on the old project (`D:\Claude-Project\Habit Tracker`), copied into `web/` and `api/`. See `docs/old-project-review.md`.

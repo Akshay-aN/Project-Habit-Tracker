@@ -1,0 +1,47 @@
+# Changelog
+
+## 2026-12-23: Vercel + Azure with SQLite, and a one-way sync to LocalDB
+
+**Hosting:** the web app is on Vercel, the API on Azure App Service Free F1, and the database is a SQLite
+file on the App Service instead of Azure SQL. Locally the API uses SQL Server LocalDB and can copy the live
+data into it on each start.
+
+### Changes
+
+| Area | Change | Files |
+|---|---|---|
+| Database | Production uses SQLite (`Database:Provider=Sqlite`), stored in `/home/data/habittracker.db` on Azure. The folder is created on start. | `Program.cs`, `Data/SqliteSetup.cs` |
+| Database | SQLite now has its own migrations (`SqliteAppDb`, `Migrations/Sqlite/`) instead of building tables once with `EnsureCreated`, so later model changes reach production. Both databases now migrate on start. | `Data/AppDb.cs`, `Data/AppDbDesignTimeFactory.cs`, `Migrations/Sqlite/` |
+| Database | A SQLite file made by the old `EnsureCreated` code is refused with a clear message instead of failing half way. | `Data/SqliteSetup.cs` |
+| Database | Local runs use LocalDB again by default. | user secrets (`Database:Provider` removed) |
+| API | New `GET /api/admin/export` (Admin only): every account and all data, password hashes included, for the sync. Never cached; each call is logged. Sessions and cookie keys are not exported. | `Endpoints/AdminEndpoints.cs`, `Data/CloudSync.cs` |
+| Sync | One-way sync, live → local: when `Sync:From`, `Sync:Email` and `Sync:Password` are set and the API runs in Development, each start signs in to the live app as an admin, downloads the export and replaces all local data in one transaction, then signs out. If the live app can't be reached, the API starts with the local data unchanged. Local changes are never sent up. | `Data/CloudSync.cs`, `Program.cs` |
+| Web | `web/vercel.json`: forwards `/api/*` to the Azure API (same-origin cookies, no CORS) and sends other paths to `index.html`. | `web/vercel.json` |
+| Tests | 5 new tests: export is admin-only and not cached; sync copies accounts, passwords, roles, habits (including archived), ticks, settings, time zone and deactivation, and removes local-only data; the live session is signed out; clear errors for a wrong password or a non-admin; an old SQLite file is refused. 132 tests pass. | `tests/.../SyncTests.cs` |
+| Docs | Deploy guide rewritten for Vercel + Azure + SQLite + sync; README, tech stack, plan, scope and API reference updated; export request added to the `.http` file. | `docs/deploy-azure.md`, `README.md`, `tech-stack.md`, `implementation-plan.md`, `project-scope.md`, `docs/api.md`, `api/HabitTracker.http` |
+| Local machine | The LocalDB instance `MSSQLLocalDB` was broken (its system files pointed at a missing path) and was recreated. No user databases were in it. | — |
+
+### Decisions
+
+- **SQLite instead of Azure SQL:** for about 10 users a single file is enough, needs no separate service, and has no monthly limits or pause delays. It must stay on one server instance.
+- **Not Redis:** sign-in, sessions and data rely on a relational database through EF Core and ASP.NET Identity; Redis would mean rewriting the data layer, and free Redis plans are small and can lose data.
+- **One-way sync only:** two-way sync would need conflict handling. The live app is the real copy; LocalDB is a mirror and a backup.
+
+### To roll it out (in this order)
+
+1. Merge `develop` into `main` so the new code deploys while Azure still uses Azure SQL.
+2. Azure → Web App → Environment variables: add `Database__Provider` = `Sqlite` and
+   `ConnectionStrings__Sqlite` = `Data Source=/home/data/habittracker.db`; remove the `Default` connection string.
+   The app restarts with an empty database; the admin is recreated from `Admin__Email` / `Admin__Password`.
+3. Vercel: Root Directory `web`, production branch `main`.
+4. Local: set `Sync:From`, `Sync:Email`, `Sync:Password` in user secrets (`docs/deploy-azure.md`, step 7).
+5. When everything works, delete the Azure SQL database and server.
+
+### Model changes from now on
+
+Each model change needs a migration for both databases:
+
+```
+dotnet ef migrations add <Name> --context AppDb
+dotnet ef migrations add <Name> --context SqliteAppDb --output-dir Migrations/Sqlite
+```

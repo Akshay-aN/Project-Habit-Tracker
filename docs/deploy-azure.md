@@ -1,17 +1,20 @@
-# Deploying to Azure (free tier)
+# Deploying (Vercel + Azure free tier)
 
-The app runs as **one Azure App Service** (the API serves the web app, so both share one address and HTTPS)
-with an **Azure SQL Database** on the free offer. GitHub Actions builds, tests and deploys it
-(`.github/workflows/deploy.yml`) whenever `main` changes.
-
-| Part | Azure service | Free allowance |
+| Part | Where | Free allowance |
 |---|---|---|
-| App + API | App Service, **Free (F1)** plan, Linux | 60 CPU minutes a day, 1 GB memory, 1 GB storage, HTTPS on `*.azurewebsites.net` |
-| Database | Azure SQL Database, **free offer** | Per database each month: 100,000 vCore seconds and 32 GB storage; no end date |
+| Web app (frontend) | **Vercel**, Hobby plan | Personal, non-commercial use |
+| API (.NET) | **Azure App Service, Free (F1)** plan, Linux | 60 CPU minutes a day, 1 GB memory, 1 GB storage, HTTPS on `*.azurewebsites.net`; no end date |
+| Database | **SQLite**: one file in the App Service's own storage (`/home/data/habittracker.db`) | Counts toward the 1 GB storage; no separate service |
+| Local copy | **LocalDB** on your PC, refreshed from the live data by a one-way sync | — |
 
-**What to expect on the free tier:** the app sleeps when nobody uses it, so the first visit after a quiet
-spell takes 10–30 seconds. The database pauses when idle and takes up to a minute to wake (the API retries
-meanwhile). There is no SLA. A custom domain with HTTPS needs a paid App Service plan.
+GitHub Actions builds, tests and deploys the API (`.github/workflows/deploy.yml`) whenever `main` changes.
+Vercel builds the web app from the same branch. The browser only ever talks to the Vercel address:
+`web/vercel.json` forwards `/api/*` to Azure, so sign-in cookies stay first-party and no CORS is needed.
+(The Azure address also serves the web app, which is handy as a backup address.)
+
+**What to expect on the free tier:** the API sleeps when nobody uses it, so the first request after a quiet
+spell takes 10–30 seconds. There is no SLA and no automatic backup: the local sync (step 7) is your backup.
+SQLite suits a small group (about 10 users): it's a single file, and it must stay on **one** instance (F1 has one).
 
 Portal menus change from time to time; if a name below doesn't match exactly, look for the nearest one.
 
@@ -20,91 +23,110 @@ Portal menus change from time to time; if a name below doesn't match exactly, lo
 ## 1. Azure account
 
 1. Sign up at <https://azure.microsoft.com/free> (a card is needed to verify you; the free services below don't charge).
-   - The free SQL offer doesn't work with **Azure for Students** subscriptions.
-   - Some people report App Service can't be created on a **Free Trial** subscription; if that happens, upgrade it to **Pay-as-you-go**. Free plans still cost nothing.
-2. In the portal, create a **Resource group**, e.g. `habit-tracker-rg`, in a region near you (e.g. *Central India*). Put everything below in it, in the same region.
+2. If the subscription is a **Free Trial**, upgrade it to **Pay-as-you-go** before the trial ends (30 days),
+   or Azure disables everything in it. The F1 plan stays free after the upgrade.
+   Portal → **Subscriptions** shows which one you have.
+3. Optional but recommended: **Cost Management → Budgets** → a budget of 1 (in your currency) with an email alert.
+4. Create a **Resource group**, e.g. `habit-tracker-rg`, in a region near you (e.g. *Central India*).
 
-## 2. Database (Azure SQL, free offer)
-
-1. Portal → **Azure SQL** → **Create** → **SQL databases: Single database**. Look for the **"Apply offer"** banner for the free offer and apply it.
-2. **Database name:** `habittracker`.
-3. **Server:** create new.
-   - Server name: something unique, e.g. `habittracker-sql-<yourname>`.
-   - Authentication: **Use SQL authentication**. Choose an admin login and a strong password, and keep them somewhere safe (a password manager). Don't put them in the repo.
-4. **When the free limit is reached:** choose **Auto-pause the database until next month**, so it never charges.
-5. **Networking:** connectivity **Public endpoint**; set **Allow Azure services and resources to access this server** to **Yes** (that's how App Service reaches it). Add your own IP only if you want to connect from your PC.
-6. Create it. Then open the database → **Connection strings** → copy the **ADO.NET (SQL authentication)** one and put your password in place of `{your_password}`. You'll paste it in step 4.
-
-## 3. App Service (Free F1, Linux)
+## 2. App Service (Free F1, Linux)
 
 1. Portal → **App Services** → **Create** → **Web App**.
-2. **Name:** e.g. `habit-tracker-<yourname>`. Your address will be shown on the next screens (it may include a random part).
-3. **Publish:** Code. **Runtime stack:** **.NET 10 (LTS)**. **Operating system:** Linux. Same region as the database.
-   - If .NET 10 isn't in the list, stop and tell me: we can deploy it self-contained instead.
+2. **Name:** e.g. `habit-tracker-<yourname>`.
+3. **Publish:** Code. **Runtime stack:** **.NET 10 (LTS)**. **Operating system:** Linux.
 4. **Pricing plan:** create a new Linux plan and pick **Free F1**.
-5. Create it, then open the app's **Overview** and note its **Default domain** (e.g. `https://habit-tracker-yourname.azurewebsites.net`).
+5. Create it, then note the **Default domain** on its **Overview**.
 
-## 4. App settings
+## 3. App settings
 
-Open the Web App → **Settings → Environment variables**.
-
-**App settings** (add each, then **Apply**):
+Web App → **Settings → Environment variables** → **App settings** (add each, then **Apply**):
 
 | Name | Value | Why |
 |---|---|---|
-| `ASPNETCORE_FORWARDEDHEADERS_ENABLED` | `true` | **Required.** Azure handles HTTPS in front of the app; without this, sign-in fails (the cookies need HTTPS). |
+| `ASPNETCORE_FORWARDEDHEADERS_ENABLED` | `true` | **Required.** Azure handles HTTPS in front of the app; without this, sign-in fails. |
+| `Database__Provider` | `Sqlite` | Use the SQLite file instead of SQL Server. |
+| `ConnectionStrings__Sqlite` | `Data Source=/home/data/habittracker.db` | `/home` survives restarts and deploys; `/home/data` is not served to the web. The folder is created on first start. |
 | `Admin__Email` | your email | Creates your admin account on first start (double underscore). |
-| `Admin__Password` | a strong password | At least 8 characters with a letter and a number. You can delete this setting after the first successful start. |
+| `Admin__Password` | a strong password | At least 8 characters with a letter and a number. You can delete it after the first start. |
 
-**Connection strings** tab:
+The **Connection strings** tab should be empty (remove `Default` if you added it for Azure SQL).
 
-| Name | Value | Type |
-|---|---|---|
-| `Default` | the ADO.NET connection string from step 2 | **SQLAzure** |
+Then **Settings → Configuration → General settings:** **HTTPS Only** = On, and **SCM Basic Auth Publishing
+Credentials** = On (the publish profile in step 4 needs it). Leave the startup command empty
+(if the app doesn't start, set it to `dotnet HabitTracker.Api.dll`).
 
-Then:
+## 4. Connect GitHub
 
-- **Settings → Configuration → General settings:** **HTTPS Only** = On. Leave the startup command empty
-  (if the app doesn't start, set it to `dotnet HabitTracker.Api.dll`).
-- **SCM Basic Auth Publishing Credentials** = On (same page). The publish profile in step 5 needs it.
-
-## 5. Connect GitHub
-
-1. Web App → **Overview** → **Download publish profile**. It's a file with a deployment password: don't commit it or share it.
+1. Web App → **Overview** → **Download publish profile**. It holds a deployment password: don't commit or share it.
 2. GitHub → your repo → **Settings → Secrets and variables → Actions**:
-   - **Secrets** tab → New secret `AZURE_WEBAPP_PUBLISH_PROFILE` = the whole content of that file.
-   - **Variables** tab → `AZURE_WEBAPP_NAME` = the Web App name (step 3), and `AZURE_WEBAPP_URL` = its address from step 3, starting with `https://` and with no `/` at the end.
-3. Delete the downloaded publish profile file.
+   - **Secrets** → `AZURE_WEBAPP_PUBLISH_PROFILE` = the whole content of that file.
+   - **Variables** → `AZURE_WEBAPP_NAME` = the Web App name, and `AZURE_WEBAPP_URL` = its address
+     (starting with `https://`, no `/` at the end).
+3. Delete the downloaded file.
 
-## 6. Release
+## 5. Release the API
 
-The workflow deploys whenever `main` changes. To release what's on `develop`:
+The workflow deploys whenever `main` changes: open a pull request from `develop` to `main`, check CI passes,
+and merge. Watch **Actions → Deploy to Azure**: it builds, tests, deploys, then checks `/api/health` and sign-in.
+The first start creates the database file and its tables. You can also run it by hand: **Run workflow**.
 
-1. GitHub → **Pull requests** → **New** → base `main`, compare `develop` → create, check that CI passes, then merge.
-2. Watch **Actions → Deploy to Azure**. It builds, tests, deploys, then waits for `/api/health` and checks that sign-in works.
-   The first start creates the database tables, so it can take a few minutes.
+## 6. Vercel (web app)
 
-You can also run it by hand: **Actions → Deploy to Azure → Run workflow**.
+1. <https://vercel.com> → **Add New → Project** → import the GitHub repo.
+2. **Root Directory:** `web`. **Framework preset:** Vite (build `npm run build`, output `dist`).
+3. **Settings → Git → Production Branch:** `main`.
+4. `web/vercel.json` forwards `/api/*` to the Azure address. If you ever rename or recreate the Web App,
+   change the address there.
+5. Check: `https://<your-vercel-address>/api/health` shows `{"status":"ok"}`, then sign in with your admin account.
 
-## 7. Check it
+## 7. Local copy (LocalDB) and the one-way sync
 
-1. Open your address. Sign in with `Admin__Email` / `Admin__Password`; the **Admin** tab should appear.
-2. Register a second account in a private window to see it as a normal user.
-3. Optional: remove the `Admin__Password` app setting now that your account exists.
+Locally the API uses LocalDB (SQL Server) by default. To copy the live data into it each time you start the
+API locally, set once (use the Vercel or the Azure address; the account must be an **admin** on the live app):
+
+```
+cd api/src/HabitTracker.Api
+dotnet user-secrets set "Sync:From" "https://<your-vercel-or-azure-address>"
+dotnet user-secrets set "Sync:Email" "<live admin email>"
+dotnet user-secrets set "Sync:Password" "<live admin password>"
+```
+
+On each local start (Development only) the API signs in to the live app, downloads every account and all
+data (`GET /api/admin/export`), and **replaces** everything in LocalDB with it. The log says
+`Sync: local data replaced with N users …`. If the live app can't be reached, it logs a warning and starts with
+the local data unchanged.
+
+- It is **one way**: changes you make locally are never sent up, and the next sync overwrites them.
+- The same accounts and passwords work locally (password hashes are copied; sign-in sessions are not).
+- To start once without syncing: `dotnet run -- --Sync:From=` (empty value).
+- To stop syncing: `dotnet user-secrets remove "Sync:From"`.
+
+If LocalDB doesn't start (`sqllocaldb start MSSQLLocalDB` fails), recreate the instance:
+`sqllocaldb delete MSSQLLocalDB` then `sqllocaldb create MSSQLLocalDB -s` (this removes the instance's
+databases, so only do it when it won't start anyway).
+
+## Moving off Azure SQL (if you created it earlier)
+
+1. In step 3's settings, add `Database__Provider` and `ConnectionStrings__Sqlite`, and remove the `Default` connection string.
+2. Deploy. The app starts with an empty SQLite database; your admin account is created again from `Admin__Email` / `Admin__Password`.
+3. Once it works, delete the **SQL database** and the **SQL server** in the portal so nothing can ever charge.
 
 ## Troubleshooting
 
 | Symptom | What to check |
 |---|---|
-| Deploy step fails with an auth error | SCM Basic Auth Publishing Credentials is On; the secret holds the whole, current publish profile (download it again after changing settings). |
+| Deploy step fails with an auth error | SCM Basic Auth Publishing Credentials is On; the secret holds the whole, current publish profile. |
 | "Sign-in check failed" in the workflow, or sign-in shows an error | `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` is set. |
-| App doesn't start / 500 on every page | Web App → **Log stream**. Usually the connection string (name `Default`, type SQLAzure, password filled in) or the database firewall (Allow Azure services). |
+| App doesn't start / 500 on every page | Web App → **Log stream**. Usually `Database__Provider` or `ConnectionStrings__Sqlite` is mistyped. |
+| "created by an older version of the app, without migrations" | An old SQLite file is in the way: rename or delete it (Web App → **Advanced Tools (Kudu) → Bash**, `/home/data`). |
+| Vercel shows `DNS_HOSTNAME_NOT_FOUND` on `/api` | The address in `web/vercel.json` doesn't match the Web App's Default domain. |
 | "Admin:Email is set but Admin:Password is not" | Set both, or neither. |
 | Site stops working late in the day | The F1 plan's 60 CPU minutes ran out; it resets daily. |
-| Database "paused" | The free monthly allowance ran out; it resumes on the 1st. The Azure SQL **Free amount remaining** metric shows usage. |
+| Local sync: "not an admin" or "Signing in … failed" | `Sync:Email` must be an admin account on the live app, with its live password. |
 
 ## Security notes
 
-- Secrets live only in Azure app settings and the GitHub secret, never in the repo.
-- "Allow Azure services" lets any Azure service try to connect to the database server (they still need the password). For tighter control, add only the Web App's **outbound IP addresses** (Web App → Networking) as firewall rules instead.
+- Secrets live only in Azure app settings, the GitHub secret and your local user secrets, never in the repo.
+- The database file is in `/home/data`, outside the folder the web server serves.
+- `GET /api/admin/export` returns password hashes; it is admin-only, sent over HTTPS, never cached, and logged.
 - Turn SCM Basic Auth off again if you stop using the publish profile.

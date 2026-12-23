@@ -90,6 +90,9 @@ GET {{api}}/admin/users
 ### 13. Progress dashboard
 GET {{api}}/admin/dashboard
 
+### 13b. Export everything (what the local sync downloads; includes password hashes)
+GET {{api}}/admin/export
+
 ### 14. One user's details (the first user in the list)
 GET {{api}}/admin/users/{{users.response.body.$[0].id}}
 

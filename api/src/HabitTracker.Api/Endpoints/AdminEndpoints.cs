@@ -29,6 +29,14 @@ public static class AdminEndpoints
     {
         g.MapGet("/users", async (AppDb db, TimeProvider time) => Results.Ok(await SummariesAsync(db, time, null)));
 
+        // Everything, password hashes included, for the one-way sync to a local database (Data/CloudSync.cs).
+        g.MapGet("/export", async (ClaimsPrincipal me, AppDb db, TimeProvider time, HttpContext ctx, ILoggerFactory logs) =>
+        {
+            logs.CreateLogger(typeof(AdminEndpoints)).LogWarning("Full data export by admin {UserId}.", me.UserId());
+            ctx.Response.Headers.CacheControl = "no-store";
+            return Results.Ok(await CloudSync.ExportAsync(db, time));
+        });
+
         g.MapGet("/users/{id}", async (string id, AppDb db, UserClock clock, TimeProvider time) =>
         {
             var summary = (await SummariesAsync(db, time, id)).SingleOrDefault();
