@@ -4,7 +4,7 @@
 export {};
 declare const self: ServiceWorkerGlobalScope;
 
-const CACHE = 'habit-tracker-v2';
+const CACHE = 'habit-tracker-v3';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -23,7 +23,15 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('fetch', (e) => {
   const req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  const url = new URL(req.url);
+  // Never cache API calls: /api/auth/csrf relies on a fresh Set-Cookie on each response,
+  // and an SW cache hit silently hides Set-Cookie, breaking the CSRF double-submit.
+  if (
+    req.method !== 'GET' ||
+    url.origin !== self.location.origin ||
+    url.pathname.startsWith('/api/')
+  )
+    return;
 
   // Pages: network first, fall back to the cached shell when offline.
   if (req.mode === 'navigate') {
