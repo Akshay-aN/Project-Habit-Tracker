@@ -131,6 +131,7 @@ All routes are under `/api/admin`. Other users get `403`. Changes need the CSRF 
 | `POST /admin/users/{id}/activate` | Undoes deactivation, and clears a temporary lockout after wrong passwords. |
 | `POST /admin/users/{id}/reset-password` | Body `{ "password" }`. Sets a new password (same rules as sign-up) and ends their sessions. There is no email yet, so tell the user. |
 | `DELETE /admin/users/{id}` | Deletes the account with all its habits, ticks, settings and sessions. Can't be undone. |
+| `GET /admin/export` | Every account and all data, for the one-way sync to a local database: `{ version, exportedAt, users, roles, userRoles, userClaims, userLogins, userTokens, roleClaims, habits, checks, settings }`. Includes password hashes, so it is never cached and each call is logged. Sessions and cookie keys are not included. See `docs/deploy-azure.md`, step 7. |
 | `GET /admin/dashboard` | `{ today, usage, users }`: usage across all users (users, admins, deactivated, new in 30 days, active in 7 days, habits, ticks, ticks per day for 30 days) and one row per user with completion (all time and this month), best current streak, perfect-day streak, badges earned, ticks in 30 days and last tick. |
 
 - An admin can't deactivate, delete or remove the Admin role from **their own** account (`409`), so the app can't be left without an admin by accident.

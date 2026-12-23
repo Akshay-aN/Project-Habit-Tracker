@@ -7,6 +7,7 @@ A multi-user habit tracker: a daily Today checklist, a monthly grid, streaks, ba
 - Plan: [implementation-plan.md](implementation-plan.md)
 - Notes on the old project: [docs/old-project-review.md](docs/old-project-review.md)
 - API reference: [docs/api.md](docs/api.md)
+- Changes: [CHANGELOG.md](CHANGELOG.md)
 
 ## Layout
 
@@ -21,7 +22,7 @@ api/   ASP.NET Core (.NET 10) backend
 ## Requirements
 - Node.js 24 or later
 - .NET SDK 10
-- SQL Server (LocalDB is fine). Without it, the API can use a local SQLite file:
+- SQL Server LocalDB (comes with Visual Studio). Without it, the API can use a local SQLite file:
   `dotnet user-secrets set "Database:Provider" "Sqlite" --project api/src/HabitTracker.Api`
 
 ## Frontend
@@ -57,8 +58,20 @@ dotnet user-secrets set "Admin:Password" "<a strong password>" --project src/Hab
 
 The admin is created (or, if that email already has an account, given the Admin role) the next time the API starts. Sign in with it and an **Admin** tab appears in the app, with User Management and the User Progress Dashboard.
 
+To copy the live data into your local database each time the API starts (one way, live → local),
+set `Sync:From`, `Sync:Email` and `Sync:Password`: see [docs/deploy-azure.md](docs/deploy-azure.md), step 7.
+
+Changing a model needs a migration for each database:
+
+```
+cd api/src/HabitTracker.Api
+dotnet ef migrations add <Name> --context AppDb
+dotnet ef migrations add <Name> --context SqliteAppDb --output-dir Migrations/Sqlite
+```
+
 The API runs at http://localhost:5050. Try it by hand with `api/HabitTracker.http` (see [docs/api.md](docs/api.md)).
 
 ## Deploying
 
-The app is deployed to the Azure free tier by GitHub Actions when `main` changes. One-time set-up: [docs/deploy-azure.md](docs/deploy-azure.md).
+The web app runs on Vercel and the API on the Azure free tier (App Service F1 with a SQLite database file);
+both deploy when `main` changes. One-time set-up: [docs/deploy-azure.md](docs/deploy-azure.md).

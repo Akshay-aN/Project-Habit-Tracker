@@ -13,12 +13,12 @@ See `project-scope.md` for features and requirements.
 | Installable app (PWA) | `vite-plugin-pwa` |
 | Backend | ASP.NET Core Web API on .NET 10 (LTS) |
 | Data access | Entity Framework Core |
-| Database | SQL Server |
+| Database | SQLite in production (a file on the App Service); SQL Server LocalDB locally, with a one-way sync from production |
 | Authentication | ASP.NET Core Identity + cookie sign-in with sessions stored in the database |
 | Reminders | Web Push + a .NET background job |
 | Testing | Vitest (frontend), xUnit (backend), Playwright (end-to-end) |
 | CI/CD | GitHub Actions |
-| Hosting | Azure free tier: App Service (F1, Linux) serving the API and web app, Azure SQL Database free offer |
+| Hosting | Vercel (web app) and Azure App Service Free F1, Linux (API) |
 
 ## Frontend
 - **React + TypeScript (Vite):** the old project's app, kept and extended.
@@ -30,11 +30,14 @@ See `project-scope.md` for features and requirements.
 
 ## Backend
 - **ASP.NET Core Web API on .NET 10:** long-term support until November 2028.
-- **Entity Framework Core:** code-first models and migrations for SQL Server.
+- **Entity Framework Core:** code-first models, with a set of migrations for each database: SQL Server (`AppDb`, `Migrations/`) and SQLite (`SqliteAppDb`, `Migrations/Sqlite/`).
 - **Streaks and badges are calculated on the backend.** The admin dashboard needs every user's progress, and users must not be able to award themselves badges. The `stats.ts` rules are ported to C#. The frontend may run the TypeScript version for instant feedback, but the backend is the source of truth.
 
-## Database: SQL Server
-- Accessed through EF Core (`Microsoft.EntityFrameworkCore.SqlServer`).
+## Database: SQLite in production, LocalDB locally
+- **Production: SQLite**, one file (`/home/data/habittracker.db`) in the App Service's storage. Chosen over Azure SQL for a small group (about 10 users): no separate service, no monthly limits or pause delays. It must stay on one server instance.
+- **Local development: SQL Server LocalDB.** A one-way sync (`Data/CloudSync.cs`) can replace the local data with the live data on each start: it signs in as an admin, calls `GET /api/admin/export` and imports everything in one transaction. Local changes are never sent back.
+- Redis was considered and rejected: sign-in, sessions and data all rely on a relational database through EF Core and Identity.
+- Accessed through EF Core (`Microsoft.EntityFrameworkCore.Sqlite` and `.SqlServer`).
 - Main tables:
   - **Users, Roles, UserRoles:** from ASP.NET Core Identity
   - **Sessions:** server-side sign-in sessions (see Authentication)
@@ -76,8 +79,9 @@ See `project-scope.md` for features and requirements.
 - **Deploy** (`.github/workflows/deploy.yml`): on every push to `main`, builds and tests, publishes the API with the built web app in `wwwroot`, deploys to Azure App Service with a publish profile, then checks `/api/health` and sign-in. EF Core migrations run when the API starts.
 
 ## Hosting (decided)
-- **Azure App Service, Free F1 (Linux):** one app serves the API and the web app, so they share one address and HTTPS on `*.azurewebsites.net`, and the session cookie stays first-party.
-- **Azure SQL Database free offer:** SQL Server as planned; set to auto-pause when the monthly allowance runs out, so it never charges. The API retries transient SQL errors while it wakes.
+- **Vercel (Hobby):** serves the web app. `web/vercel.json` forwards `/api/*` to Azure, so the browser sees one address and the session cookie stays first-party.
+- **Azure App Service, Free F1 (Linux):** runs the API (it also serves the web app, as a backup address) and holds the SQLite file in `/home/data`, which survives restarts and deploys.
+- No automatic backups on the free plan; the local sync doubles as a backup.
 - Limits: the app sleeps when idle (slow first visit), 60 CPU minutes a day, no SLA, no HTTPS on a custom domain without a paid plan.
 - Set-up guide: `docs/deploy-azure.md`.
 

@@ -11,8 +11,13 @@ namespace HabitTracker.Api.Data;
 /// Identity tables (AspNetUsers, AspNetRoles …), sign-in sessions, the data-protection keys
 /// that encrypt cookies, and each user's habits, ticks and settings.
 /// </summary>
-public class AppDb(DbContextOptions<AppDb> opt) : IdentityDbContext<AppUser>(opt), IDataProtectionKeyContext
+public class AppDb : IdentityDbContext<AppUser>, IDataProtectionKeyContext
 {
+    public AppDb(DbContextOptions<AppDb> opt) : base(opt) { }
+
+    /// <summary>For <see cref="SqliteAppDb"/>, which has its own migrations.</summary>
+    protected AppDb(DbContextOptions opt) : base(opt) { }
+
     public DbSet<Habit> Habits => Set<Habit>();
     public DbSet<Check> Checks => Set<Check>();
     public DbSet<UserSettings> Settings => Set<UserSettings>();
@@ -89,3 +94,9 @@ public class AppDb(DbContextOptions<AppDb> opt) : IdentityDbContext<AppUser>(opt
         }
     }
 }
+
+/// <summary>
+/// The same database on SQLite (the production database on Azure). A separate type only so that
+/// its migrations (Migrations/Sqlite) are kept apart from the SQL Server ones (Migrations).
+/// </summary>
+public sealed class SqliteAppDb(DbContextOptions<SqliteAppDb> opt) : AppDb(opt);

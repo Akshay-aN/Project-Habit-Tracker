@@ -47,4 +47,4 @@ Based on `project-scope.md` and `tech-stack.md`. Each phase ends with something 
 ## Phase 8: Hardening and release
 27. Playwright end-to-end tests of the main flows; accessibility and mobile checks.
 28. Email provider for password reset; final security review.
-29. ✅ Deploy to Azure free tier: the API serves the web app (one domain, HTTPS), Azure SQL free database, GitHub Actions deploy workflow, guide in docs/deploy-azure.md. Tasks 27–28 still to do.
+29. ✅ Deploy on free tiers: web app on Vercel (forwards `/api` to Azure), API on Azure App Service F1 with a SQLite database file, GitHub Actions deploy workflow, one-way sync of the live data into LocalDB for local development, guide in docs/deploy-azure.md. Tasks 27–28 still to do.
