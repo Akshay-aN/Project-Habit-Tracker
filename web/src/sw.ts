@@ -26,12 +26,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   // Never cache API calls: /api/auth/csrf relies on a fresh Set-Cookie on each response,
   // and an SW cache hit silently hides Set-Cookie, breaking the CSRF double-submit.
-  if (
-    req.method !== 'GET' ||
-    url.origin !== self.location.origin ||
-    url.pathname.startsWith('/api/')
-  )
-    return;
+  if (req.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
 
   // Pages: network first, fall back to the cached shell when offline.
   if (req.mode === 'navigate') {
