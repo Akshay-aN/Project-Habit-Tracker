@@ -1,12 +1,19 @@
 using System.Net;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using HabitTracker.Api.Models;
 using Lib.Net.Http.WebPush;
 using Lib.Net.Http.WebPush.Authentication;
+using Microsoft.AspNetCore.WebUtilities;
 
 namespace HabitTracker.Api.Push;
 
-public record PushNote(string Title, string Body);
+/// <summary>A notification. A newer one with the same tag replaces the older; different tags show side by side.</summary>
+public record PushNote(string Title, string Body, string Tag = PushNote.Daily)
+{
+    public const string Daily = "habit-reminder";
+}
 
 public enum PushResult
 {
@@ -42,8 +49,8 @@ public sealed class WebPushSender(HttpClient http, PushKeys keys, IConfiguration
             {
                 // A phone that is off gets it later the same evening, or not at all.
                 TimeToLive = (int)TimeSpan.FromHours(4).TotalSeconds,
-                // A newer reminder replaces one still waiting to be delivered.
-                Topic = "habit-reminder",
+                // A newer reminder replaces the same one still waiting to be delivered.
+                Topic = TopicOf(note.Tag),
                 Urgency = PushMessageUrgency.High,
             }, vapid, ct);
             return PushResult.Sent;
@@ -60,4 +67,7 @@ public sealed class WebPushSender(HttpClient http, PushKeys keys, IConfiguration
             return PushResult.Failed;
         }
     }
+
+    /// <summary>Push services allow at most 32 URL-safe characters, and read this one: a hash also keeps habit ids from them.</summary>
+    private static string TopicOf(string tag) => WebEncoders.Base64UrlEncode(SHA256.HashData(Encoding.UTF8.GetBytes(tag)), 0, 24);
 }

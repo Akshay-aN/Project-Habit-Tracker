@@ -11,6 +11,7 @@ const habit = (id: string, days: number[] = [0, 1, 2, 3, 4, 5, 6]): Habit => ({
   days,
   order: 0,
   archivedAt: null,
+  reminderTime: null,
 });
 const days = (...keys: string[]) => new Set(keys);
 

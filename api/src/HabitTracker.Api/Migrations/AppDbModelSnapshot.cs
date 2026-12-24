@@ -136,6 +136,9 @@ namespace HabitTracker.Api.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
+                    b.Property<DateOnly?>("LastReminderDate")
+                        .HasColumnType("date");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(128)
@@ -143,6 +146,9 @@ namespace HabitTracker.Api.Migrations
 
                     b.Property<int>("Order")
                         .HasColumnType("int");
+
+                    b.Property<TimeOnly?>("ReminderTime")
+                        .HasColumnType("time");
 
                     b.HasKey("UserId", "Id");
 

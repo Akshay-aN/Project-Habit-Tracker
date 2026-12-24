@@ -10,6 +10,8 @@ export interface Habit {
   order: number;
   /** Set when the habit is deleted. Archived habits keep their history but are hidden everywhere. */
   archivedAt: string | null;
+  /** "HH:mm": when to remind the user of this habit; null = only in the daily reminder. */
+  reminderTime: string | null;
 }
 
 export type Theme = 'system' | 'light' | 'dark';
@@ -20,6 +22,8 @@ export interface Settings {
   /** "HH:mm" */
   reminderTime: string;
   notifyEnabled: boolean;
+  /** False or missing in accounts from before reminders were on by default (1.4.0). */
+  notifyDefaulted: boolean;
   /** Date key of the last day a reminder notification was shown. */
   lastNotified: string | null;
   /** ISO timestamp of the last backup export. */

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { repo, buildBackup, parseBackup } from './storage/repository.ts';
 import { errorText, isSignedOutError } from './lib/api.ts';
-import { toKey, daysInMonth, EVERY_DAY, isScheduledOn } from './lib/dates.ts';
+import { toKey, daysInMonth, EVERY_DAY } from './lib/dates.ts';
 import { buildByHabit, computeBadges, perfectDays, streakInfo } from './lib/stats.ts';
+import { dailyLeft, dueHabits, handledToday, markHandled, minutesOf, onByDefault } from './lib/reminders.ts';
 import { registerPush, removePush, sendTestPush } from './lib/push.ts';
 import { APP_VERSION } from './lib/version.ts';
 import { useConfirm } from './lib/useConfirm.tsx';
@@ -30,13 +31,14 @@ const DEFAULT_HABITS: Habit[] = (
     ['planning', 'Planning'],
     ['sleep', 'Sleep'],
   ] as const
-).map(([emoji, name], i) => ({ id: `h${i + 1}`, emoji, name, days: [...EVERY_DAY], order: i, archivedAt: null }));
+).map(([emoji, name], i) => ({ id: `h${i + 1}`, emoji, name, days: [...EVERY_DAY], order: i, archivedAt: null, reminderTime: null }));
 
 const DEFAULT_SETTINGS: Settings = {
   seeded: false,
   theme: 'system',
   reminderTime: '20:00',
-  notifyEnabled: false,
+  notifyEnabled: true,
+  notifyDefaulted: false,
   lastNotified: null,
   lastBackup: null,
   seenBadges: null,
@@ -79,10 +81,13 @@ function useMedia(q: string): boolean {
 }
 
 const notifSupported = (): boolean => 'Notification' in window;
+const permissionNow = (): NotifState => (notifSupported() ? Notification.permission : 'unsupported');
+/** Set in this browser when the user answers "Not now" to the notification banner. */
+const BANNER_CLOSED = 'notification-banner-closed';
 
-async function showNotification(title: string, body: string): Promise<void> {
+async function showNotification(title: string, body: string, tag = 'habit-reminder'): Promise<void> {
   const reg = await navigator.serviceWorker?.getRegistration();
-  const opts: NotificationOptions = { body, icon: './icon-192.png', badge: './icon-192.png', tag: 'habit-reminder' };
+  const opts: NotificationOptions = { body, icon: './icon-192.png', badge: './icon-192.png', tag };
   if (reg) await reg.showNotification(title, opts);
   else new Notification(title, opts);
 }
@@ -97,6 +102,7 @@ const browserTimeZone = (): string | null => Intl.DateTimeFormat().resolvedOptio
 async function loadAccount(): Promise<{ habits: Habit[]; checks: CheckKey[]; settings: Settings }> {
   const data: StoredData = await repo.loadAll();
   let settings: Settings = { ...DEFAULT_SETTINGS, ...(data.settings ?? {}) };
+  settings = onByDefault(settings, permissionNow());
   let habits = data.habits;
 
   if (!settings.seeded && habits.length === 0) {
@@ -140,7 +146,8 @@ export default function App({ user, onSignOut, onSessionEnded }: AppProps) {
   const { ask, dialog } = useConfirm();
   const [toast, setToast] = useState<string | null>(null);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [notifState, setNotifState] = useState<NotifState>(() => (notifSupported() ? Notification.permission : 'unsupported'));
+  const [notifState, setNotifState] = useState<NotifState>(permissionNow);
+  const [bannerClosed, setBannerClosed] = useState(() => localStorage.getItem(BANNER_CLOSED) !== null);
   /** Whether the server sends this browser's reminders. Null until known. */
   const [pushOn, setPushOn] = useState<boolean | null>(null);
   const todayKey = useToday();
@@ -292,10 +299,13 @@ export default function App({ user, onSignOut, onSessionEnded }: AppProps) {
       if (!s.notifyEnabled || !notifSupported() || Notification.permission !== 'granted') return;
       const now = new Date();
       const tk = toKey(now);
-      if (s.lastNotified === tk) return;
-      const [h, mi] = s.reminderTime.split(':').map(Number);
-      if (now.getHours() * 60 + now.getMinutes() < h * 60 + mi) return;
-      const left = hs.filter((x) => isScheduledOn(x.days, tk) && !bh.get(x.id)?.has(tk)).length;
+      const minutes = now.getHours() * 60 + now.getMinutes();
+      for (const x of dueHabits(hs, bh, tk, minutes, handledToday(tk))) {
+        markHandled(tk, [x.id]);
+        await showNotification(`⏰ ${x.name}`, 'Not ticked yet today. Keep your streak alive! 🔥', `habit-${x.id}`).catch(console.error);
+      }
+      if (s.lastNotified === tk || minutes < minutesOf(s.reminderTime)) return;
+      const left = dailyLeft(hs, bh, tk, s.reminderTime);
       updateSettings({ lastNotified: tk });
       if (left > 0) {
         await showNotification('⏰ Habit reminder', `${left} habit${left === 1 ? '' : 's'} left today. Keep your streak alive! 🔥`).catch(
@@ -322,7 +332,14 @@ export default function App({ user, onSignOut, onSessionEnded }: AppProps) {
     repo.setCheck(habitId, k, done).catch(saveFailed);
   };
 
+  /** For reminders without push: a time already past today starts tomorrow. */
+  const planToday = (h: Habit) => {
+    const now = new Date();
+    const past = !!h.reminderTime && minutesOf(h.reminderTime) < now.getHours() * 60 + now.getMinutes();
+    markHandled(toKey(now), [h.id], past);
+  };
   const saveHabit = (h: Habit) => {
+    if (h.reminderTime !== allHabits.find((x) => x.id === h.id)?.reminderTime) planToday(h);
     setAllHabits((hs) => hs.map((x) => (x.id === h.id ? h : x)));
     repo.updateHabit(h).catch(saveFailed);
   };
@@ -333,6 +350,7 @@ export default function App({ user, onSignOut, onSessionEnded }: AppProps) {
       order: allHabits.length ? Math.max(...allHabits.map((x) => x.order)) + 1 : 0,
       archivedAt: null,
     };
+    planToday(habit);
     setAllHabits((hs) => [...hs, habit]);
     repo.createHabit(habit).catch(saveFailed);
     flash(`Added “${habit.name}”`);
@@ -549,6 +567,28 @@ export default function App({ user, onSignOut, onSessionEnded }: AppProps) {
       </header>
 
       <main>
+        {settings.notifyEnabled && notifState === 'default' && !bannerClosed && (
+          <div className="card notify-banner" role="region" aria-label="Notifications">
+            <p>
+              <Icon name="bell" className="inline-icon" /> <b>Get your habit reminders on this device.</b> Your browser will ask you to
+              allow notifications.
+            </p>
+            <div className="btn-row">
+              <button className="btn" onClick={() => void enableNotifications()}>
+                Allow
+              </button>
+              <button
+                className="btn ghost"
+                onClick={() => {
+                  localStorage.setItem(BANNER_CLOSED, '1');
+                  setBannerClosed(true);
+                }}
+              >
+                Not now
+              </button>
+            </div>
+          </div>
+        )}
         {tab === 'today' && (
           <TodayView
             habits={habits}

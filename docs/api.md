@@ -36,15 +36,15 @@ The first admin is created at start-up from the `Admin:Email` and `Admin:Passwor
 | Method and path | What it does |
 |---|---|
 | `GET /habits` | Active habits in display order. Add `?includeArchived=true` to include deleted ones. |
-| `POST /habits` | Create. Body: `{ "name", "emoji"?, "days"?, "id"?, "order"? }`. `days` defaults to every day, `id` is generated if left out, `order` defaults to last. Returns `201` with the habit. |
-| `PUT /habits/{id}` | Edit. Send only the fields to change: `{ "name"?, "emoji"?, "days"?, "order"? }`. Returns the habit. |
+| `POST /habits` | Create. Body: `{ "name", "emoji"?, "days"?, "id"?, "order"?, "reminderTime"? }`. `days` defaults to every day, `id` is generated if left out, `order` defaults to last. Returns `201` with the habit. |
+| `PUT /habits/{id}` | Edit. Send only the fields to change: `{ "name"?, "emoji"?, "days"?, "order"?, "reminderTime"? }`; an empty `reminderTime` removes it. Returns the habit. |
 | `PUT /habits/order` | Reorder. Body: `{ "ids": ["c", "a", "b"] }`; those habits get order 0, 1, 2 … |
 | `DELETE /habits/{id}` | Archive. The habit is hidden and can't be edited or ticked, but its ticks are kept. |
 
 A habit looks like:
-`{ "id": "h1", "emoji": "water", "name": "Water Intake", "days": [1, 3, 5], "order": 0, "archivedAt": null }`
+`{ "id": "h1", "emoji": "water", "name": "Water Intake", "days": [1, 3, 5], "order": 0, "archivedAt": null, "reminderTime": "07:30" }`
 
-Rules: `id` is 1–64 letters, digits, `-` or `_` (not `order`); `name` is required, at most 128 characters; `days` has at least one weekday. At most 500 habits per user, deleted ones included.
+Rules: `id` is 1–64 letters, digits, `-` or `_` (not `order`); `name` is required, at most 128 characters; `days` has at least one weekday; `reminderTime` is `HH:mm` in the user's time zone, or null. At most 500 habits per user, deleted ones included.
 
 ## Ticks
 
@@ -124,6 +124,10 @@ Turning `notifyEnabled` on, or changing `reminderTime` (`"HH:mm"`), starts that 
 | `POST /push/test` | Sends a sample reminder to all the user's devices: `{ "sent": 1 }`. |
 
 Signing out everywhere, deactivating a user and resetting their password also remove their devices; each one adds itself again at the next sign-in there.
+
+With reminders on (`notifyEnabled` in the settings), a habit with a `reminderTime` gets its own reminder then, on its days, if it isn't ticked.
+Habits due at the same moment share one. The daily reminder (`reminderTime` in the settings) counts everything still open, except habits
+whose own time is the same or later.
 
 ## Whole account (backup)
 

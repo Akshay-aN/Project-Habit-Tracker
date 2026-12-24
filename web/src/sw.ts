@@ -27,20 +27,21 @@ cleanupOutdatedCaches();
 precacheAndRoute(self.__WB_MANIFEST);
 
 self.addEventListener('push', (e) => {
-  let note = { title: '⏰ Habit reminder', body: 'Time to tick off your habits.' };
+  let note = { title: '⏰ Habit reminder', body: 'Time to tick off your habits.', tag: 'habit-reminder' };
   try {
     note = { ...note, ...(e.data?.json() as Partial<typeof note> | undefined) };
   } catch {
     // Not our format: browsers still require a notification for every push, so show the default.
   }
-  e.waitUntil(
-    self.registration.showNotification(note.title, {
-      body: note.body,
-      icon: './icon-192.png',
-      badge: './icon-192.png',
-      tag: 'habit-reminder',
-    })
-  );
+  // A new reminder replaces an unread one with the same tag; renotify makes it alert again (not in the DOM typings).
+  const options: NotificationOptions & { renotify: boolean } = {
+    body: note.body,
+    icon: './icon-192.png',
+    badge: './icon-192.png',
+    tag: note.tag,
+    renotify: true,
+  };
+  e.waitUntil(self.registration.showNotification(note.title, options));
 });
 
 self.addEventListener('notificationclick', (e) => {

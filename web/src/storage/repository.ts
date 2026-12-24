@@ -17,6 +17,8 @@ export function buildBackup({ habits, checks, settings }: { habits: Habit[]; che
   );
 }
 
+const isValidTime = (t: unknown): t is string => typeof t === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
+
 const isValidDays = (d: unknown): d is number[] =>
   Array.isArray(d) && d.length > 0 && d.every((n) => Number.isInteger(n) && n >= 0 && n <= 6);
 
@@ -45,6 +47,7 @@ export function parseBackup(text: string): BackupData {
       days: isValidDays(h.days) ? h.days : [...EVERY_DAY],
       order: typeof h.order === 'number' ? h.order : i,
       archivedAt: typeof h.archivedAt === 'string' ? h.archivedAt : null,
+      reminderTime: isValidTime(h.reminderTime) ? h.reminderTime : null,
     }));
   const ids = new Set(habits.map((h) => h.id));
   const checks = d.checks.filter(

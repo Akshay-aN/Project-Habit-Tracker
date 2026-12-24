@@ -52,7 +52,7 @@ An AI coach that suggests the best plan for each user is planned for a later pha
 - Progress charts and trends: completion % per habit (ticked days ÷ scheduled days), current and best streak, and weekly/monthly trends.
 
 ### Reminders and Settings
-- A daily reminder time (browser notification).
+- A daily reminder time, and an optional time for each habit (browser notification).
 - Light or dark theme.
 - Export and import a backup file.
 
