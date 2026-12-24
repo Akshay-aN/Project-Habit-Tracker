@@ -11,8 +11,34 @@ public sealed class UserClock(TimeProvider time)
     // UTC+14 (e.g. Pacific/Kiritimati) is the first place on earth to reach each new date.
     private static readonly TimeSpan EarliestOffset = TimeSpan.FromHours(14);
 
-    public static bool IsValidTimeZone(string? id) =>
-        !string.IsNullOrWhiteSpace(id) && id.Length <= TimeZoneMax && TimeZoneInfo.TryFindSystemTimeZoneById(id, out _);
+    // Renamed time zones that browsers still report by their old name, e.g. Chrome in India says "Asia/Calcutta".
+    // Ubuntu 24.04, which .NET runs on in Azure, no longer knows these names (Windows does, so it works locally).
+    private static readonly Dictionary<string, string> Renamed = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Africa/Asmera"] = "Africa/Asmara",
+        ["America/Buenos_Aires"] = "America/Argentina/Buenos_Aires",
+        ["America/Catamarca"] = "America/Argentina/Catamarca",
+        ["America/Cordoba"] = "America/Argentina/Cordoba",
+        ["America/Godthab"] = "America/Nuuk",
+        ["America/Indianapolis"] = "America/Indiana/Indianapolis",
+        ["America/Jujuy"] = "America/Argentina/Jujuy",
+        ["America/Louisville"] = "America/Kentucky/Louisville",
+        ["America/Mendoza"] = "America/Argentina/Mendoza",
+        ["Asia/Calcutta"] = "Asia/Kolkata",
+        ["Asia/Katmandu"] = "Asia/Kathmandu",
+        ["Asia/Rangoon"] = "Asia/Yangon",
+        ["Asia/Saigon"] = "Asia/Ho_Chi_Minh",
+        ["Atlantic/Faeroe"] = "Atlantic/Faroe",
+        ["Europe/Kiev"] = "Europe/Kyiv",
+        ["Pacific/Enderbury"] = "Pacific/Kanton",
+        ["Pacific/Ponape"] = "Pacific/Guadalcanal",
+        ["Pacific/Truk"] = "Pacific/Port_Moresby",
+    };
+
+    /// <summary>The current name of a time zone: "Asia/Calcutta" becomes "Asia/Kolkata". Others stay as they are.</summary>
+    public static string CurrentName(string id) => Renamed.GetValueOrDefault(id, id);
+
+    public static bool IsValidTimeZone(string? id) => id is { Length: <= TimeZoneMax } && Find(id) is not null;
 
     /// <summary>Today's date for the user. Without a saved time zone, UTC is used.</summary>
     public DateOnly Today(string? timeZoneId) => DateOnly.FromDateTime(LocalNow(timeZoneId));
@@ -40,5 +66,5 @@ public sealed class UserClock(TimeProvider time)
             : DateOnly.FromDateTime(time.GetUtcNow().ToOffset(EarliestOffset).DateTime);
 
     private static TimeZoneInfo? Find(string? id) =>
-        !string.IsNullOrWhiteSpace(id) && TimeZoneInfo.TryFindSystemTimeZoneById(id, out var tz) ? tz : null;
+        !string.IsNullOrWhiteSpace(id) && TimeZoneInfo.TryFindSystemTimeZoneById(CurrentName(id), out var tz) ? tz : null;
 }

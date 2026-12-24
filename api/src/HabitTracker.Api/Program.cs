@@ -97,7 +97,10 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDb>();
     if (useSqlite)
+    {
         SqliteSetup.RejectUnmigratedFile(db);
+        SqliteSetup.ClearLeftoverMigrationLock(db, TimeProvider.System, app.Logger);
+    }
     db.Database.Migrate();
 }
 
