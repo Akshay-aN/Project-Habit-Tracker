@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-24: 1.2.1, reminders at the right time
+
+| Area | Change | Files |
+|---|---|---|
+| Reminders | Fixed: the live server refused time zones under their old names (Chrome in India reports `Asia/Calcutta`) and used UTC, so reminders came hours late and "today" changed at the wrong hour. Old names are now saved as the current ones. | `Domain/UserClock.cs`, `Endpoints/SettingsEndpoints.cs` |
+| Hosting | Fixed: if the app was stopped during a database update, every later start waited forever and the site stayed down (503). A leftover lock is now removed after a minute. | `Data/SqliteSetup.cs`, `Program.cs` |
+
 ## 2026-12-24: 1.2.0, Phase 7: push reminders, installable app and backup import
 
 **Database:** one migration (`PushReminders`) for each database. It only adds: a column on `Settings` and the

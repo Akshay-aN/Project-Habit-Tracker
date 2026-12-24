@@ -35,13 +35,22 @@ public static class SettingsEndpoints
         g.MapPut("/settings/time-zone", async (
             ClaimsPrincipal user,
             [FromBody] SetTimeZoneRequest? req,
-            AppDb db) =>
+            AppDb db,
+            UserClock clock) =>
         {
             if (!UserClock.IsValidTimeZone(req?.TimeZone))
                 return Validation.Problem("timeZone must be a known IANA time zone, e.g. \"Asia/Kolkata\".");
 
             var row = await GetOrAddAsync(db, user.UserId());
-            row.TimeZone = req!.TimeZone;
+            var timeZone = UserClock.CurrentName(req!.TimeZone!);
+            if (row.TimeZone != timeZone)
+            {
+                // The reminder time now means another moment, so plan today's reminder again.
+                row.TimeZone = timeZone;
+                var plan = ReminderPlan.Read(row.DataJson);
+                if (plan.Enabled)
+                    row.LastReminderDate = plan.HandledAfterChange(clock.LocalNow(timeZone));
+            }
             await db.SaveChangesAsync();
             return Results.NoContent();
         });

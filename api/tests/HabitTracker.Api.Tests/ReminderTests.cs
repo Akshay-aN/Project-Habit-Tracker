@@ -87,6 +87,35 @@ public class ReminderTests
         Assert.Single((await Run(api)).Sent);
     }
 
+    /// <summary>
+    /// Chrome in India reports the old name, which the live server's Linux doesn't know. Checked by the saved
+    /// name, because Windows knows both.
+    /// </summary>
+    [Theory]
+    [InlineData("Asia/Calcutta", "Asia/Kolkata")]
+    [InlineData("Europe/Kiev", "Europe/Kyiv")]
+    [InlineData("Europe/London", "Europe/London")]
+    public async Task A_renamed_time_zone_is_saved_by_its_current_name(string sent, string saved)
+    {
+        using var api = new ApiFactory();
+        var c = await api.ClientFor("asha");
+        (await c.PutAsJsonAsync("/api/settings/time-zone", new { timeZone = sent })).EnsureSuccessStatusCode();
+        Assert.Equal(saved, (await c.GetFromJsonAsync<StoredDataDto>("/api/data"))!.TimeZone);
+    }
+
+    [Fact]
+    public async Task Moving_to_another_time_zone_plans_todays_reminder_again()
+    {
+        using var api = new ApiFactory();
+        var c = await UserInIndia(api, "asha"); // 15:30 there
+        Assert.Single((await Run(api)).Sent);
+
+        await c.PutAsJsonAsync("/api/settings/time-zone", new { timeZone = "Europe/London" }); // 10:00 there
+        Assert.Empty((await Run(api)).Sent);
+        api.Time.Now = api.Time.Now.AddHours(5.5);
+        Assert.Single((await Run(api)).Sent);
+    }
+
     [Fact]
     public async Task A_sleeping_server_sends_late_but_not_hours_late()
     {

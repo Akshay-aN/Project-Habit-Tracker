@@ -64,6 +64,7 @@ public class UserClockTests
 
     [Theory]
     [InlineData("Asia/Kolkata", true)]
+    [InlineData("Asia/Calcutta", true)]
     [InlineData("Not/AZone", false)]
     [InlineData("", false)]
     [InlineData(null, false)]

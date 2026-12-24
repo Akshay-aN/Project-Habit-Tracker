@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace HabitTracker.Api.Tests;
 
@@ -104,6 +105,29 @@ public class SyncTests
         Assert.Contains("Sync:Email and Sync:Password", wrong.Message);
         var notAdmin = await Assert.ThrowsAsync<InvalidOperationException>(() => CloudSync.PullAsync(CookieClient(live), "alice@test.local", ApiFactory.Password));
         Assert.Contains("not an admin", notAdmin.Message);
+    }
+
+    [Fact]
+    public void A_migration_lock_left_by_a_stopped_start_is_removed()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"habittracker-lock-{Guid.NewGuid():N}.db");
+        try
+        {
+            using var db = new SqliteAppDb(new DbContextOptionsBuilder<SqliteAppDb>().UseSqlite($"Data Source={path}").Options);
+            SqliteSetup.ClearLeftoverMigrationLock(db, TimeProvider.System, NullLogger.Instance); // a new file is fine
+            db.Database.Migrate();
+            var old = DateTimeOffset.UtcNow - SqliteSetup.MigrationLockMax - TimeSpan.FromSeconds(1);
+            db.Database.ExecuteSqlRaw("INSERT INTO __EFMigrationsLock VALUES (1, {0})", old);
+
+            SqliteSetup.ClearLeftoverMigrationLock(db, TimeProvider.System, NullLogger.Instance);
+
+            Assert.Equal(0, db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM __EFMigrationsLock").Single());
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            File.Delete(path);
+        }
     }
 
     [Fact]
