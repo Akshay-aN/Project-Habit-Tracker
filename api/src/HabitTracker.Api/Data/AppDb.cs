@@ -9,7 +9,7 @@ namespace HabitTracker.Api.Data;
 
 /// <summary>
 /// Identity tables (AspNetUsers, AspNetRoles …), sign-in sessions, the data-protection keys
-/// that encrypt cookies, and each user's habits, ticks and settings.
+/// that encrypt cookies, each user's habits, ticks and settings, and the devices that get reminders.
 /// </summary>
 public class AppDb : IdentityDbContext<AppUser>, IDataProtectionKeyContext
 {
@@ -22,6 +22,8 @@ public class AppDb : IdentityDbContext<AppUser>, IDataProtectionKeyContext
     public DbSet<Check> Checks => Set<Check>();
     public DbSet<UserSettings> Settings => Set<UserSettings>();
     public DbSet<Session> Sessions => Set<Session>();
+    public DbSet<PushDevice> PushDevices => Set<PushDevice>();
+    public DbSet<VapidKey> VapidKeys => Set<VapidKey>();
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     // Holds an AspNetUsers.Id (a GUID). There is deliberately no foreign key to AspNetUsers: it would
@@ -83,6 +85,25 @@ public class AppDb : IdentityDbContext<AppUser>, IDataProtectionKeyContext
             e.Property(s => s.UserId).HasMaxLength(UserIdMax);
             e.Property(s => s.DataJson).IsRequired();
             e.Property(s => s.TimeZone).HasMaxLength(UserClock.TimeZoneMax);
+        });
+
+        b.Entity<PushDevice>(e =>
+        {
+            e.HasKey(d => d.Id);
+            e.Property(d => d.Id).HasMaxLength(64);
+            e.Property(d => d.UserId).HasMaxLength(UserIdMax);
+            e.Property(d => d.Endpoint).HasMaxLength(2048);
+            e.Property(d => d.P256dh).HasMaxLength(128);
+            e.Property(d => d.Auth).HasMaxLength(128);
+            e.HasIndex(d => d.UserId);
+        });
+
+        b.Entity<VapidKey>(e =>
+        {
+            e.HasKey(k => k.Id);
+            e.Property(k => k.Id).ValueGeneratedNever();
+            e.Property(k => k.PublicKey).HasMaxLength(128);
+            e.Property(k => k.PrivateKey).HasMaxLength(128);
         });
 
         // SQL Server compares habit ids case-insensitively by default and the

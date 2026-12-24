@@ -29,7 +29,10 @@ interface SettingsViewProps {
   view: YearMonth;
   onCalendarReminder: () => void;
   onEnableNotifications: () => void;
+  onDisableNotifications: () => void;
   onTestNotification: () => void;
+  /** The server sends this browser's reminders; false means only the open app can. Null until known. */
+  pushOn: boolean | null;
   notifState: NotifState;
   installPrompt: BeforeInstallPromptEvent | null;
   onInstall: () => void;
@@ -53,7 +56,9 @@ export default function SettingsView(props: SettingsViewProps) {
     view,
     onCalendarReminder,
     onEnableNotifications,
+    onDisableNotifications,
     onTestNotification,
+    pushOn,
     notifState,
     installPrompt,
     onInstall,
@@ -149,7 +154,7 @@ export default function SettingsView(props: SettingsViewProps) {
         <div className="option">
           <div>
             <b>
-              <Icon name="calendar" className="inline-icon" /> Calendar reminder (recommended)
+              <Icon name="calendar" className="inline-icon" /> Calendar reminder
             </b>
             <p className="muted">Adds a daily repeating event with an alert to your phone's calendar. Works even when the app is closed.</p>
           </div>
@@ -164,9 +169,11 @@ export default function SettingsView(props: SettingsViewProps) {
               <Icon name="bell" className="inline-icon" /> App notifications
             </b>
             <p className="muted">
-              Notifies you at the reminder time if habits are still open. Shows while the app is open or running in the background (without
-              a server, the browser can't wake a closed app).
+              Notifies you around the reminder time if habits are still open, even when the app is closed. Turn it on once on each device.
             </p>
+            {pushOn === false && settings.notifyEnabled && notifState === 'granted' && (
+              <p className="warn">This browser can't receive reminders from the server, so they show only while the app is open.</p>
+            )}
             {notifState === 'unsupported' && (
               <p className="warn">
                 This browser doesn't support notifications{isIos && !isStandalone ? ' until the app is added to your Home Screen' : ''}.
@@ -177,7 +184,7 @@ export default function SettingsView(props: SettingsViewProps) {
           <div className="btn-col">
             {settings.notifyEnabled && notifState === 'granted' ? (
               <>
-                <button className="btn ghost" onClick={() => updateSettings({ notifyEnabled: false })}>
+                <button className="btn ghost" onClick={onDisableNotifications}>
                   Turn off
                 </button>
                 <button className="btn ghost" onClick={onTestNotification}>

@@ -7,6 +7,7 @@ import type { BackupData, CheckKey, Habit, Repository, Settings } from '../types
 export const repo: Repository = apiRepository;
 
 export const BACKUP_APP_ID = 'habit-tracker';
+const NOT_A_BACKUP = 'This file is not a Habit Tracker backup.';
 
 export function buildBackup({ habits, checks, settings }: { habits: Habit[]; checks: Iterable<CheckKey>; settings: Settings }): string {
   return JSON.stringify(
@@ -21,13 +22,19 @@ const isValidDays = (d: unknown): d is number[] =>
 
 /**
  * Reads a backup file. Version 1 files (from the old app) have a monthly "goal" instead of weekdays:
- * those habits become every-day habits.
+ * those habits become every-day habits. Ticks of habits that aren't in the file are dropped, because the API
+ * would refuse the whole file for one.
  */
 export function parseBackup(text: string): BackupData {
-  const data: unknown = JSON.parse(text);
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error(NOT_A_BACKUP);
+  }
   const d = data as { app?: unknown; habits?: unknown; checks?: unknown; settings?: unknown } | null;
   if (d?.app !== BACKUP_APP_ID || !Array.isArray(d.habits) || !Array.isArray(d.checks)) {
-    throw new Error('This file is not a Habit Tracker backup.');
+    throw new Error(NOT_A_BACKUP);
   }
   const habits: Habit[] = d.habits
     .filter((h): h is Record<string, unknown> => !!h && typeof h.id === 'string' && typeof h.name === 'string')
@@ -39,7 +46,10 @@ export function parseBackup(text: string): BackupData {
       order: typeof h.order === 'number' ? h.order : i,
       archivedAt: typeof h.archivedAt === 'string' ? h.archivedAt : null,
     }));
-  const checks = d.checks.filter((k): k is string => typeof k === 'string' && /\|\d{4}-\d{2}-\d{2}$/.test(k));
+  const ids = new Set(habits.map((h) => h.id));
+  const checks = d.checks.filter(
+    (k): k is string => typeof k === 'string' && /^[^|]+\|\d{4}-\d{2}-\d{2}$/.test(k) && ids.has(k.split('|')[0])
+  );
   const settings = d.settings && typeof d.settings === 'object' ? (d.settings as Partial<Settings>) : {};
   return { habits, checks, settings };
 }

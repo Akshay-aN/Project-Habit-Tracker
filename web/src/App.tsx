@@ -3,6 +3,7 @@ import { repo, buildBackup, parseBackup } from './storage/repository.ts';
 import { errorText, isSignedOutError } from './lib/api.ts';
 import { toKey, daysInMonth, EVERY_DAY, isScheduledOn } from './lib/dates.ts';
 import { buildByHabit, computeBadges, perfectDays, streakInfo } from './lib/stats.ts';
+import { registerPush, removePush, sendTestPush } from './lib/push.ts';
 import { APP_VERSION } from './lib/version.ts';
 import { useConfirm } from './lib/useConfirm.tsx';
 import { downloadFile, buildReminderIcs, buildMonthCsv } from './lib/files.ts';
@@ -140,6 +141,8 @@ export default function App({ user, onSignOut, onSessionEnded }: AppProps) {
   const [toast, setToast] = useState<string | null>(null);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [notifState, setNotifState] = useState<NotifState>(() => (notifSupported() ? Notification.permission : 'unsupported'));
+  /** Whether the server sends this browser's reminders. Null until known. */
+  const [pushOn, setPushOn] = useState<boolean | null>(null);
   const todayKey = useToday();
   const [view, setView] = useState<YearMonth>(() => {
     const d = new Date();
@@ -255,13 +258,35 @@ export default function App({ user, onSignOut, onSessionEnded }: AppProps) {
     if (fresh.length) updateSettings({ seenBadges: [...seen, fresh[0].id] });
   };
 
-  // ---------- reminders while the app is open / in the background ----------
+  // ---------- reminders from the server ----------
+  const wantsPush = loaded && settings.notifyEnabled && notifState === 'granted';
+  useEffect(() => {
+    if (!wantsPush) return;
+    let cancelled = false;
+    // Some browsers and networks never answer: use the in-app reminders until push connects.
+    const slow = window.setTimeout(() => setPushOn((on) => on ?? false), 20000);
+    registerPush()
+      .catch((e: unknown) => {
+        console.error(e);
+        return false;
+      })
+      .then((on) => {
+        window.clearTimeout(slow);
+        if (!cancelled) setPushOn(on);
+      });
+    return () => {
+      cancelled = true;
+      window.clearTimeout(slow);
+    };
+  }, [wantsPush]);
+
+  // ---------- reminders without push: only while the app is open or in the background ----------
   const live = useRef<{ settings: Settings; habits: Habit[]; byHabit: ByHabit }>({ settings, habits, byHabit });
   useEffect(() => {
     live.current = { settings, habits, byHabit };
   }, [settings, habits, byHabit]);
   useEffect(() => {
-    if (!loaded) return;
+    if (!loaded || pushOn !== false) return;
     const tick = async () => {
       const { settings: s, habits: hs, byHabit: bh } = live.current;
       if (!s.notifyEnabled || !notifSupported() || Notification.permission !== 'granted') return;
@@ -281,7 +306,7 @@ export default function App({ user, onSignOut, onSessionEnded }: AppProps) {
     void tick();
     const id = setInterval(() => void tick(), 60000);
     return () => clearInterval(id);
-  }, [loaded, updateSettings]);
+  }, [loaded, pushOn, updateSettings]);
 
   // ---------- actions ----------
   const toggle = (habitId: string, k: string) => {
@@ -389,10 +414,18 @@ export default function App({ user, onSignOut, onSessionEnded }: AppProps) {
       flash('Notifications on');
     }
   };
+  const disableNotifications = () => {
+    updateSettings({ notifyEnabled: false });
+    setPushOn(null);
+    removePush().catch(console.error);
+  };
   const testNotification = () => {
-    showNotification('⏰ Habit reminder', 'This is how your daily reminder will look.').catch(
-      (e: unknown) => void showError("Couldn't show a notification", errorText(e))
-    );
+    const test = async () => {
+      if (!pushOn) return showNotification('⏰ Habit reminder', 'This is how your daily reminder will look.');
+      if ((await sendTestPush()) === 0) throw new Error('The notification service did not accept it. Turn notifications off and on again.');
+      flash('Test sent to your devices');
+    };
+    test().catch((e: unknown) => void showError("Couldn't show a notification", errorText(e)));
   };
   const install = async () => {
     if (!installPrompt) return;
@@ -545,7 +578,9 @@ export default function App({ user, onSignOut, onSessionEnded }: AppProps) {
             view={view}
             onCalendarReminder={calendarReminder}
             onEnableNotifications={() => void enableNotifications()}
+            onDisableNotifications={disableNotifications}
             onTestNotification={testNotification}
+            pushOn={pushOn}
             notifState={notifState}
             installPrompt={installPrompt}
             onInstall={() => void install()}

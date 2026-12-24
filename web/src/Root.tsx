@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import App from './App.tsx';
 import AuthScreen from './components/AuthScreen.tsx';
 import { currentUser, errorText, logout } from './lib/api.ts';
+import { removePush } from './lib/push.ts';
 import type { AuthUser } from './types.ts';
 
 type AuthState =
@@ -27,6 +28,8 @@ export default function Root() {
 
   // Stable, so the app doesn't reload its data when this component re-renders.
   const signOut = useCallback(async (allDevices: boolean) => {
+    // While still signed in: this browser must not keep getting this user's reminders.
+    await removePush().catch(console.error);
     await logout(allDevices).catch(console.error);
     setAuth({ status: 'signed-out', notice: null });
   }, []);

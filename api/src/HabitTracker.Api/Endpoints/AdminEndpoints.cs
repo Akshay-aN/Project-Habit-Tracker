@@ -167,7 +167,7 @@ public static class AdminEndpoints
             return Results.NoContent();
         });
 
-        // Deletes the account and everything in it: habits, ticks, settings and sessions. Can't be undone.
+        // Deletes the account and everything in it: habits, ticks, settings, sessions and push devices. Can't be undone.
         g.MapDelete("/users/{id}", async (string id, ClaimsPrincipal me, UserManager<AppUser> users, AppDb db) =>
         {
             var user = await users.FindByIdAsync(id);
@@ -182,6 +182,7 @@ public static class AdminEndpoints
                 await db.Habits.Where(h => h.UserId == id).ExecuteDeleteAsync();
                 await db.Settings.Where(s => s.UserId == id).ExecuteDeleteAsync();
                 await db.Sessions.Where(s => s.UserId == id).ExecuteDeleteAsync();
+                await db.PushDevices.Where(d => d.UserId == id).ExecuteDeleteAsync();
                 var deleted = await users.DeleteAsync(user);
                 if (!deleted.Succeeded)
                     throw new InvalidOperationException("Could not delete the user: " + string.Join(" ", deleted.Errors.Select(e => e.Description)));
@@ -196,11 +197,12 @@ public static class AdminEndpoints
         return g;
     }
 
-    /// <summary>Ends every session of the user and invalidates sign-ins made before now.</summary>
+    /// <summary>Ends every session of the user, with the reminders to those devices, and invalidates sign-ins made before now.</summary>
     private static async Task EndSessionsAsync(AppDb db, UserManager<AppUser> users, AppUser user)
     {
         await users.UpdateSecurityStampAsync(user);
         await db.Sessions.Where(s => s.UserId == user.Id).ExecuteDeleteAsync();
+        await db.PushDevices.Where(d => d.UserId == user.Id).ExecuteDeleteAsync();
     }
 
     /// <summary>User summaries for the list (one user when <paramref name="onlyId"/> is given), newest first.</summary>

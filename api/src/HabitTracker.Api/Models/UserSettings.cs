@@ -8,4 +8,6 @@ public class UserSettings
     public string DataJson { get; set; } = "{}";
     /// <summary>IANA time zone, e.g. "Asia/Kolkata". Decides the user's "today". Null until the app sets it.</summary>
     public string? TimeZone { get; set; }
+    /// <summary>The last date (the user's own) whose reminder is dealt with: sent, or not needed.</summary>
+    public DateOnly? LastReminderDate { get; set; }
 }

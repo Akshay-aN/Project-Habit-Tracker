@@ -26,7 +26,7 @@ See `project-scope.md` for features and requirements.
 - **Server data:** `web/src/lib/api.ts` (fetch with the session cookie and CSRF token) and `storage/apiRepository.ts` behind the `Repository` interface. Changes show on screen at once; if the server refuses one, the app reloads its data. TanStack Query was not needed: the app loads everything in one request.
 - **Navigation:** tabs (Today, Month, Stats, Badges, Settings), as in the old app; no router.
 - **Dev proxy:** Vite forwards `/api` to the API (http://localhost:5050), so the app and API share one origin.
-- **Installable app:** the old hand-written service worker for now; `vite-plugin-pwa` is reconsidered in Phase 7 with push notifications.
+- **Installable app:** `vite-plugin-pwa` writes the manifest and builds our own service worker (`web/src/sw.ts`, `injectManifest` mode, with Workbox): all app files are saved for offline use, pages are network first, `/api` is never cached, and it shows push reminders.
 
 ## Backend
 - **ASP.NET Core Web API on .NET 10:** long-term support until November 2028.
@@ -44,7 +44,8 @@ See `project-scope.md` for features and requirements.
   - **Habits:** name, icon, weekday schedule, archived flag
   - **HabitTicks:** one row per habit per ticked date
   - **UserSettings:** reminder time, time zone, theme, `seenBadges`
-  - **PushSubscriptions:** one per user device
+  - **PushDevices:** one per browser that gets reminders
+  - **VapidKeys:** this server's push key pair (one row, made on first use)
 - **Ticks are stored as calendar dates** (`date` type, e.g. `2026-12-22`), not timestamps. Each user's time zone is saved, so "today", streaks and reminder times are correct for them.
 - **Deleting a habit sets its archived flag.** Its ticks are kept.
 
@@ -65,8 +66,10 @@ See `project-scope.md` for features and requirements.
 - **Password reset** needs an email provider (to be confirmed).
 
 ## Reminders
-- Web Push (VAPID keys) sends notifications to each subscribed device.
-- A .NET background service sends each user's reminder at their chosen time in their time zone. (Hangfire can be added if jobs grow.)
+- Web Push (`Lib.Net.Http.WebPush`) sends notifications to each subscribed device. The VAPID keys are made on first use and kept in the database, so there is nothing to configure.
+- A .NET background service (`Push/ReminderService.cs`) checks once a minute and sends each user's reminder at their chosen time in their time zone, if habits are still open. At most one a day; up to 3 hours late if the server was asleep, not after that.
+- The free Azure plan sleeps when idle, so `.github/workflows/reminders.yml` visits the API every 15 minutes.
+- Browsers without push fall back to a reminder while the app is open.
 - iPhone: notifications work only after the app is installed to the home screen (iOS 16.4 or later).
 
 ## Testing
@@ -86,7 +89,7 @@ See `project-scope.md` for features and requirements.
 - Set-up guide: `docs/deploy-azure.md`.
 
 ## Migration from the Existing Project
-- The old project's Export file feeds a one-time import endpoint, so existing history comes across.
+- The old project's Export file goes into **Settings → Restore**, so existing history comes across. It replaces what is in the account, so do it first.
 
 ## To Be Confirmed
 - Email provider for password reset.

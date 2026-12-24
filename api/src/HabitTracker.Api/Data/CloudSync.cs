@@ -10,8 +10,9 @@ namespace HabitTracker.Api.Data;
 
 /// <summary>
 /// Every account and all their data: what GET /api/admin/export returns and the local sync imports.
-/// Includes password hashes, so the same accounts sign in locally. Not included: sign-in sessions
-/// and the cookie encryption keys, which belong to each server.
+/// Includes password hashes, so the same accounts sign in locally. Not included: sign-in sessions,
+/// the cookie encryption keys and the push devices and keys, which belong to each server (a local
+/// copy must not send people reminders).
 /// </summary>
 public record DataSnapshot(
     int Version,
@@ -127,7 +128,7 @@ public static class CloudSync
 
     /// <summary>
     /// Replaces every account and all data in <paramref name="db"/> with the snapshot, in one transaction.
-    /// Local sessions are deleted (they belonged to the replaced accounts); cookie keys are kept.
+    /// Local sessions and push devices are deleted (they belonged to the replaced accounts); cookie keys are kept.
     /// </summary>
     public static async Task ImportAsync(AppDb db, DataSnapshot s)
     {
@@ -144,6 +145,7 @@ public static class CloudSync
             await db.Habits.ExecuteDeleteAsync();
             await db.Settings.ExecuteDeleteAsync();
             await db.Sessions.ExecuteDeleteAsync();
+            await db.PushDevices.ExecuteDeleteAsync();
             await db.UserRoles.ExecuteDeleteAsync();
             await db.UserClaims.ExecuteDeleteAsync();
             await db.UserLogins.ExecuteDeleteAsync();
