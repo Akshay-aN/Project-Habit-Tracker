@@ -1,0 +1,30 @@
+name: Wake for reminders
+
+# The API sends daily reminders itself, once a minute, but Azure's free plan puts it to sleep after about
+# 20 quiet minutes. This visits it regularly so reminders go out near their time. GitHub can start scheduled
+# runs late, so the API still sends a reminder up to 3 hours after its time.
+#
+# Runs only from the default branch, and only if the variable AZURE_WEBAPP_URL is set (docs/deploy-azure.md, step 4).
+# GitHub pauses schedules in public repos after 60 days without repo activity: Actions → this workflow → Enable.
+
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: wake-for-reminders
+  cancel-in-progress: true
+
+jobs:
+  wake:
+    if: vars.AZURE_WEBAPP_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Visit the API
+        env:
+          URL: ${{ vars.AZURE_WEBAPP_URL }}
+        run: curl --silent --show-error --fail --max-time 90 --retry 2 --retry-all-errors "$URL/api/health"

@@ -24,6 +24,18 @@ public record TodayDto(string Date, string? TimeZone, List<TodayHabitDto> Habits
 
 public record SetTimeZoneRequest(string? TimeZone);
 
+public record PushKeyDto(string PublicKey);
+
+public record PushKeysRequest(string? P256dh, string? Auth);
+
+/// <summary>A browser's push subscription, as PushSubscription.toJSON() gives it.</summary>
+public record PushDeviceRequest(string? Endpoint, PushKeysRequest? Keys);
+
+public record RemovePushDeviceRequest(string? Endpoint);
+
+/// <summary>How many devices the test notification was sent to.</summary>
+public record PushTestDto(int Sent);
+
 public record StoredDataDto(List<HabitDto> Habits, List<string> Checks, JsonElement? Settings, string? TimeZone);
 
 /// <summary>

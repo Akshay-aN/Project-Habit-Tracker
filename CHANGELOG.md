@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-24: 1.2.0, Phase 7: push reminders, installable app and backup import
+
+**Database:** one migration (`PushReminders`) for each database. It only adds: a column on `Settings` and the
+tables `PushDevices` and `VapidKeys`. It runs by itself when the API starts.
+
+### Changes
+
+| Area | Change | Files |
+|---|---|---|
+| Reminders | The server sends the daily reminder at each user's time in their time zone, if habits are still open, even when the app is closed. At most one a day; up to 3 hours late if the server was asleep. | `Push/`, `Domain/ReminderPlan.cs`, `Models/PushDevice.cs` |
+| API | New `/api/push` routes: key, add or remove a device, test. Only the browser makers' push services are accepted, and device addresses are kept out of the log. | `Endpoints/PushEndpoints.cs`, `Program.cs` |
+| Reminders | Signing out stops reminders on that browser; signing out everywhere, deactivation and a password reset stop them on all. A local copy of the live data never sends reminders. | `AuthEndpoints.cs`, `AdminEndpoints.cs`, `Data/CloudSync.cs`, `web/src/Root.tsx` |
+| Hosting | A scheduled workflow visits the API every 15 minutes, because the free Azure plan sleeps when idle. | `.github/workflows/reminders.yml` |
+| Web | App notifications use push. Where push isn't available, reminders show while the app is open, as before. | `web/src/lib/push.ts`, `App.tsx`, `SettingsView.tsx` |
+| Web | The PWA is built with `vite-plugin-pwa`: every app file is saved on install, so the app opens offline after the first visit. | `web/vite.config.ts`, `web/src/sw.ts` |
+| Web | Restore gives a clear message for a file that isn't a backup, and skips ticks of habits missing from the file instead of failing. | `web/src/storage/repository.ts` |
+| Tests | 21 new API tests for reminders, including decrypting a sent message as a browser would. 153 pass. | `tests/.../ReminderTests.cs` |
+
 ## 2026-12-24: 1.1.0, in-app dialogs, signed-in user and version in the sidebar
 
 Web app only: no API or database changes.

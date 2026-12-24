@@ -17,6 +17,7 @@ api/   ASP.NET Core (.NET 10) backend
   src/HabitTracker.Api/          the Web API
   tests/HabitTracker.Api.Tests/  xUnit tests
 .github/workflows/ci.yml         build, lint and test on every push and pull request
+.github/workflows/reminders.yml  keeps the API awake to send reminders
 ```
 
 ## Requirements

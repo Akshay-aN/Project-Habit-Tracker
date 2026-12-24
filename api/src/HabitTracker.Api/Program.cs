@@ -4,6 +4,7 @@ using HabitTracker.Api.Domain;
 using HabitTracker.Api.Endpoints;
 using HabitTracker.Api.Infrastructure;
 using HabitTracker.Api.Models;
+using HabitTracker.Api.Push;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -53,6 +54,13 @@ builder.Services.AddCors(opt => opt.AddDefaultPolicy(p =>
 // Clock: tests swap TimeProvider for a fixed one.
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<UserClock>();
+
+// Daily reminders (Web Push). Redirects are off: requests go only to the push services PushEndpoints allows.
+builder.Services.AddSingleton<PushKeys>();
+builder.Services.AddHttpClient<IPushSender, WebPushSender>(c => c.Timeout = TimeSpan.FromSeconds(15))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+    .RemoveAllLoggers(); // they log full addresses, and a device's push address is a secret
+builder.Services.AddHostedService<ReminderService>();
 
 builder.Services.AddOpenApi();
 
@@ -115,6 +123,7 @@ app.MapGroup("/api")
    .MapHabitsEndpoints()
    .MapChecksEndpoints()
    .MapSettingsEndpoints()
+   .MapPushEndpoints()
    .MapTodayEndpoints()
    .MapProgressEndpoints()
    .MapStatsEndpoints();

@@ -15,12 +15,13 @@ public sealed class UserClock(TimeProvider time)
         !string.IsNullOrWhiteSpace(id) && id.Length <= TimeZoneMax && TimeZoneInfo.TryFindSystemTimeZoneById(id, out _);
 
     /// <summary>Today's date for the user. Without a saved time zone, UTC is used.</summary>
-    public DateOnly Today(string? timeZoneId)
+    public DateOnly Today(string? timeZoneId) => DateOnly.FromDateTime(LocalNow(timeZoneId));
+
+    /// <summary>The date and time on the user's clock. Without a saved time zone, UTC is used.</summary>
+    public DateTime LocalNow(string? timeZoneId)
     {
         var now = time.GetUtcNow();
-        return Find(timeZoneId) is { } tz
-            ? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, tz).DateTime)
-            : DateOnly.FromDateTime(now.UtcDateTime);
+        return Find(timeZoneId) is { } tz ? TimeZoneInfo.ConvertTime(now, tz).DateTime : now.UtcDateTime;
     }
 
     /// <summary>The calendar date of a moment in the user's time zone (UTC without one).</summary>

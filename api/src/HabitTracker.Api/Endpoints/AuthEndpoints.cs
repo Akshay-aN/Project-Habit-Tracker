@@ -95,11 +95,13 @@ public static class AuthEndpoints
             return Results.NoContent();
         });
 
-        // Ends every session of this user, on all devices.
+        // Ends every session of this user, on all devices, and their reminders with them.
+        // (A device adds itself again when the user signs in there.)
         g.MapPost("/logout-all", async (ClaimsPrincipal user, AppDb db, SignInManager<AppUser> signIn) =>
         {
             var userId = user.UserId();
             await db.Sessions.Where(s => s.UserId == userId).ExecuteDeleteAsync();
+            await db.PushDevices.Where(d => d.UserId == userId).ExecuteDeleteAsync();
             await signIn.SignOutAsync();
             return Results.NoContent();
         }).RequireAuthorization();

@@ -8,7 +8,7 @@ describe('backups', () => {
       app: 'habit-tracker',
       version: 1,
       habits: [{ id: 'h1', emoji: 'water', name: 'Water', goal: 20, order: 3 }],
-      checks: ['h1|2026-12-01', 'not a check'],
+      checks: ['h1|2026-12-01', 'not a check', 'deleted|2026-12-01'],
       settings: { theme: 'dark' },
     });
     const data = parseBackup(old);
@@ -24,6 +24,7 @@ describe('backups', () => {
   });
 
   it('rejects files that are not backups', () => {
+    expect(() => parseBackup('holiday photos')).toThrow('not a Habit Tracker backup');
     expect(() => parseBackup('{"app":"something-else","habits":[],"checks":[]}')).toThrow('not a Habit Tracker backup');
   });
 });

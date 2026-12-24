@@ -39,10 +39,10 @@ Based on `project-scope.md` and `tech-stack.md`. Each phase ends with something 
 22. ✅ User Management: list, add, edit, deactivate (ends their sessions), delete, reset password, change role.
 23. ✅ User Progress Dashboard: each user's progress and usage across all users.
 
-## Phase 7: Reminders, PWA and data (deferred: skipped for now to deploy first)
-24. Reminder-time setting; Web Push subscription; background job that sends reminders in each user's time zone.
-25. Make the app installable with `vite-plugin-pwa` (manifest, icons, offline shell).
-26. Export and import a backup file, plus a one-time import of the old project's export.
+## Phase 7: Reminders, PWA and data (done)
+24. ✅ Reminder-time setting; Web Push subscription; background job that sends reminders in each user's time zone (a scheduled GitHub workflow keeps the free Azure plan awake for it).
+25. ✅ Make the app installable with `vite-plugin-pwa` (manifest, icons, offline shell).
+26. ✅ Export and import a backup file; the same Restore button takes the old project's export.
 
 ## Phase 8: Hardening and release
 27. Playwright end-to-end tests of the main flows; accessibility and mobile checks.

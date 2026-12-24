@@ -15,13 +15,18 @@ public static class SettingsEndpoints
         g.MapPut("/settings", async (
             ClaimsPrincipal user,
             [FromBody] JsonElement settings,
-            AppDb db) =>
+            AppDb db,
+            UserClock clock) =>
         {
             if (settings.ValueKind != JsonValueKind.Object)
                 return Validation.Problem("settings must be a JSON object.");
 
             var row = await GetOrAddAsync(db, user.UserId());
+            var before = ReminderPlan.Read(row.DataJson);
             row.DataJson = settings.GetRawText();
+            var after = ReminderPlan.Read(row.DataJson);
+            if (after.Enabled && after != before)
+                row.LastReminderDate = after.HandledAfterChange(clock.LocalNow(row.TimeZone));
             await db.SaveChangesAsync();
             return Results.NoContent();
         });
