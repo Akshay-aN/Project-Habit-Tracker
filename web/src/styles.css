@@ -1677,6 +1677,9 @@ small.block {
   gap: 0.75rem;
   align-items: end;
 }
+.admin-form + .muted {
+  margin-top: 1rem;
+}
 .check-field {
   display: flex;
   align-items: center;
@@ -1733,4 +1736,170 @@ small.block {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
   gap: 0.4rem;
+}
+
+/* ---------- signed-in user: top bar on phones, a row in the desktop sidebar ---------- */
+.user-chip {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  margin-left: auto;
+  padding: 0.25rem;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  text-align: left;
+}
+.user-chip:hover {
+  background: var(--hover);
+}
+.user-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.user-chip + .theme-toggle {
+  margin-left: 0;
+}
+.user-avatar {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 700;
+}
+.user-text {
+  min-width: 0;
+  line-height: 1.25;
+  transition: opacity 0.18s ease;
+}
+.user-name,
+.user-email {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.user-name {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.user-email {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+@media (max-width: 699px) {
+  .user-email {
+    display: none;
+  }
+}
+/* Small phones: the logo alone stands for the app, so the user's name fits. */
+@media (max-width: 519px) {
+  .brand-logo + span {
+    display: none;
+  }
+}
+@media (min-width: 700px) {
+  .user-chip {
+    flex: none;
+    gap: 0.7rem;
+    width: 100%;
+    min-height: 48px;
+    margin: 0;
+    padding: 0.25rem 0.5rem;
+  }
+  .side-collapsed .topbar:not(.peek):not(:has(:focus-visible)) .user-text {
+    opacity: 0;
+  }
+}
+
+/* ---------- confirmation dialog ---------- */
+.confirm-dialog {
+  width: calc(100% - 2rem);
+  max-width: 380px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--card);
+  color: var(--text);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+}
+.confirm-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.5);
+}
+.confirm-body {
+  padding: 1.5rem;
+  text-align: center;
+}
+.confirm-body h2 {
+  overflow-wrap: anywhere;
+}
+.confirm-icon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  margin: 0 auto 0.75rem;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 1.3rem;
+}
+.confirm-icon.danger {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger);
+}
+.confirm-body .muted {
+  overflow-wrap: anywhere;
+}
+.confirm-actions {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 0.6rem;
+  margin-top: 1.25rem;
+}
+.confirm-actions .btn {
+  padding-inline: 0.5rem;
+  white-space: normal;
+}
+.btn.danger,
+[data-theme='dark'] .btn.danger {
+  background: #dc2626;
+  color: #fff;
+}
+
+/* ---------- app version: beside Sign out, in the desktop sidebar or (phones, no room in the top bar) in Settings ---------- */
+.app-version {
+  align-self: center;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+.sign-out-row {
+  position: relative;
+  flex: none;
+}
+.sign-out-row .app-version {
+  display: none;
+}
+@media (min-width: 700px) {
+  .account-row .app-version {
+    display: none;
+  }
+  .sign-out-row .app-version {
+    display: block;
+    position: absolute;
+    top: 50%;
+    right: 0.9rem;
+    transform: translateY(-50%);
+    pointer-events: none;
+    transition: opacity 0.18s ease;
+  }
+  .side-collapsed .topbar:not(.peek):not(:has(:focus-visible)) .app-version {
+    opacity: 0;
+  }
 }

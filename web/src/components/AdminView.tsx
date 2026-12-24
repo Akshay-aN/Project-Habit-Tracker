@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import * as admin from '../lib/admin.ts';
 import { errorText, isSignedOutError } from '../lib/api.ts';
 import { MONTHS, describeDays } from '../lib/dates.ts';
+import { useConfirm } from '../lib/useConfirm.tsx';
 import { STREAK_MILESTONES } from '../lib/stats.ts';
 import BarTrend, { type BarPoint } from './BarTrend.tsx';
 import Icon, { HabitIcon } from './Icon.tsx';
@@ -244,6 +245,47 @@ function Users({ me, onOpen, onSessionEnded }: { me: AuthUser; onOpen: (id: stri
     }
   };
 
+  const { ask, dialog } = useConfirm();
+  const changeRole = async (u: AdminUser, makeAdmin: boolean) => {
+    const ok = await ask(
+      makeAdmin
+        ? {
+            icon: 'admin',
+            title: 'Make this user an admin?',
+            message: `${u.email} will be able to manage every user, including you.`,
+            confirmLabel: 'Make admin',
+          }
+        : {
+            icon: 'admin',
+            title: 'Remove admin?',
+            message: `${u.email} is signed out and becomes a normal user.`,
+            confirmLabel: 'Remove admin',
+            danger: true,
+          }
+    );
+    if (ok) await run(() => admin.setAdmin(u.id, makeAdmin), makeAdmin ? 'Now an admin' : 'Admin role removed');
+  };
+  const deactivate = async (u: AdminUser) => {
+    const ok = await ask({
+      icon: 'lock',
+      title: 'Deactivate this user?',
+      message: `${u.email} is signed out everywhere and can't sign in until reactivated.`,
+      confirmLabel: 'Deactivate',
+      danger: true,
+    });
+    if (ok) await run(() => admin.deactivate(u.id), 'Deactivated');
+  };
+  const deleteUser = async (u: AdminUser) => {
+    const ok = await ask({
+      icon: 'trash',
+      title: 'Permanently delete this user?',
+      message: `This deletes ${u.email} and all their habits and history. It can't be undone.`,
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (ok) await run(() => admin.deleteUser(u.id), `Deleted ${u.email}`);
+  };
+
   const add = async (e: FormEvent) => {
     e.preventDefault();
     const ok = await run(() => admin.createUser({ ...draft, email: draft.email.trim() }), `Added ${draft.email.trim()}`);
@@ -265,6 +307,7 @@ function Users({ me, onOpen, onSessionEnded }: { me: AuthUser; onOpen: (id: stri
 
   return (
     <>
+      {dialog}
       <div className="card">
         <h3>Add a user</h3>
         <form className="admin-form" onSubmit={(e) => void add(e)}>
@@ -417,13 +460,7 @@ function Users({ me, onOpen, onSessionEnded }: { me: AuthUser; onOpen: (id: stri
                           className="btn small ghost"
                           disabled={busy || (self && isAdmin)}
                           title={self ? "You can't remove your own Admin role" : undefined}
-                          onClick={() =>
-                            window.confirm(
-                              isAdmin
-                                ? `Remove Admin from ${u.email}? They are signed out and become a normal user.`
-                                : `Make ${u.email} an admin? They can manage every user, including you.`
-                            ) && void run(() => admin.setAdmin(u.id, !isAdmin), isAdmin ? 'Admin role removed' : 'Now an admin')
-                          }
+                          onClick={() => void changeRole(u, !isAdmin)}
                         >
                           {isAdmin ? 'Remove admin' : 'Make admin'}
                         </button>
@@ -440,11 +477,7 @@ function Users({ me, onOpen, onSessionEnded }: { me: AuthUser; onOpen: (id: stri
                             className="btn small ghost"
                             disabled={busy || self}
                             title={self ? "You can't deactivate yourself" : undefined}
-                            onClick={() =>
-                              window.confirm(
-                                `Deactivate ${u.email}? They are signed out everywhere and can't sign in until reactivated.`
-                              ) && void run(() => admin.deactivate(u.id), 'Deactivated')
-                            }
+                            onClick={() => void deactivate(u)}
                           >
                             Deactivate
                           </button>
@@ -453,10 +486,7 @@ function Users({ me, onOpen, onSessionEnded }: { me: AuthUser; onOpen: (id: stri
                           className="btn small ghost danger-text"
                           disabled={busy || self}
                           title={self ? "You can't delete yourself" : undefined}
-                          onClick={() =>
-                            window.confirm(`Permanently delete ${u.email} and all their habits and history? This can't be undone.`) &&
-                            void run(() => admin.deleteUser(u.id), `Deleted ${u.email}`)
-                          }
+                          onClick={() => void deleteUser(u)}
                         >
                           Delete
                         </button>

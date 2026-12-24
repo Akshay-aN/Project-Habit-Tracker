@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { EVERY_DAY, MONTHS, WEEKDAY_SHORT, describeDays } from '../lib/dates.ts';
+import { APP_VERSION } from '../lib/version.ts';
+import { useConfirm } from '../lib/useConfirm.tsx';
 import type { AuthUser, Habit, NotifState, Settings, YearMonth } from '../types.ts';
 import Icon, { HABIT_ICON_CHOICES, HabitIcon, ICONS, toHabitIconName } from './Icon.tsx';
 
@@ -59,6 +61,17 @@ export default function SettingsView(props: SettingsViewProps) {
   } = props;
   const fileRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState<NewHabit>({ emoji: 'check', name: '', days: [...EVERY_DAY] });
+  const { ask, dialog } = useConfirm();
+  const signOutEverywhere = async () => {
+    const ok = await ask({
+      icon: 'logout',
+      title: 'Sign out everywhere?',
+      message: 'This signs you out on all your devices, including this one.',
+      confirmLabel: 'Sign out',
+      danger: true,
+    });
+    if (ok) onSignOut(true);
+  };
   const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
 
   const add = (e: FormEvent) => {
@@ -84,13 +97,10 @@ export default function SettingsView(props: SettingsViewProps) {
             <button className="btn ghost" onClick={() => onSignOut(false)}>
               Sign out
             </button>
-            <button
-              className="btn ghost"
-              onClick={() => window.confirm('Sign out on all your devices?') && onSignOut(true)}
-              title="Ends your sessions on every phone and computer"
-            >
+            <button className="btn ghost" onClick={() => void signOutEverywhere()} title="Ends your sessions on every phone and computer">
               Sign out everywhere
             </button>
+            <span className="app-version">v{APP_VERSION}</span>
           </div>
         </div>
       </div>
@@ -255,6 +265,7 @@ export default function SettingsView(props: SettingsViewProps) {
           )}
         </div>
       )}
+      {dialog}
     </section>
   );
 }

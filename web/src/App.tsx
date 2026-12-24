@@ -3,6 +3,8 @@ import { repo, buildBackup, parseBackup } from './storage/repository.ts';
 import { errorText, isSignedOutError } from './lib/api.ts';
 import { toKey, daysInMonth, EVERY_DAY, isScheduledOn } from './lib/dates.ts';
 import { buildByHabit, computeBadges, perfectDays, streakInfo } from './lib/stats.ts';
+import { APP_VERSION } from './lib/version.ts';
+import { useConfirm } from './lib/useConfirm.tsx';
 import { downloadFile, buildReminderIcs, buildMonthCsv } from './lib/files.ts';
 import TodayView from './components/TodayView.tsx';
 import MonthView from './components/MonthView.tsx';
@@ -134,6 +136,7 @@ export default function App({ user, onSignOut, onSessionEnded }: AppProps) {
   const [checks, setChecks] = useState<Set<CheckKey>>(() => new Set());
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [tab, setTab] = useState<TabId>('today');
+  const { ask, dialog } = useConfirm();
   const [toast, setToast] = useState<string | null>(null);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [notifState, setNotifState] = useState<NotifState>(() => (notifSupported() ? Notification.permission : 'unsupported'));
@@ -309,8 +312,17 @@ export default function App({ user, onSignOut, onSessionEnded }: AppProps) {
     repo.createHabit(habit).catch(saveFailed);
     flash(`Added “${habit.name}”`);
   };
-  const deleteHabit = (h: Habit) => {
-    if (!window.confirm(`Delete “${h.name}”? It disappears from your lists and badges, but its history is kept.`)) return;
+  const showError = (title: string, message: string) =>
+    ask({ icon: 'warning', title, message, confirmLabel: 'OK', danger: true, notice: true });
+  const deleteHabit = async (h: Habit) => {
+    const ok = await ask({
+      icon: 'trash',
+      title: `Delete “${h.name}”?`,
+      message: 'It disappears from your lists and badges, but its history is kept.',
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
     const archivedAt = new Date().toISOString();
     setAllHabits((hs) => hs.map((x) => (x.id === h.id ? { ...x, archivedAt } : x)));
     repo.archiveHabit(h.id).catch(saveFailed);
@@ -339,19 +351,21 @@ export default function App({ user, onSignOut, onSessionEnded }: AppProps) {
   const importBackup = async (file: File) => {
     try {
       const data = parseBackup(await file.text());
-      if (
-        !window.confirm(
-          `Restore ${data.habits.length} habits and ${data.checks.length} check-ins? This replaces all the data in your account.`
-        )
-      )
-        return;
+      const ok = await ask({
+        icon: 'folder',
+        title: 'Restore this backup?',
+        message: `It has ${data.habits.length} habits and ${data.checks.length} check-ins, and replaces all the data in your account.`,
+        confirmLabel: 'Restore',
+        danger: true,
+      });
+      if (!ok) return;
       const s: Settings = { ...DEFAULT_SETTINGS, ...data.settings, seeded: true, seenBadges: null };
       await repo.replaceAll({ habits: data.habits, checks: data.checks, settings: s });
       setLoadCount((n) => n + 1);
       flash('Backup restored');
     } catch (e) {
       if (isSignedOutError(e)) onSessionEnded();
-      else window.alert(errorText(e) || 'Could not read that file.');
+      else void showError("Couldn't restore the backup", errorText(e) || 'Could not read that file.');
     }
   };
   const exportCsv = () => {
@@ -376,7 +390,9 @@ export default function App({ user, onSignOut, onSessionEnded }: AppProps) {
     }
   };
   const testNotification = () => {
-    showNotification('⏰ Habit reminder', 'This is how your daily reminder will look.').catch((e: unknown) => window.alert(errorText(e)));
+    showNotification('⏰ Habit reminder', 'This is how your daily reminder will look.').catch(
+      (e: unknown) => void showError("Couldn't show a notification", errorText(e))
+    );
   };
   const install = async () => {
     if (!installPrompt) return;
@@ -408,6 +424,8 @@ export default function App({ user, onSignOut, onSessionEnded }: AppProps) {
       </div>
     );
   }
+
+  const userName = user.displayName?.trim() || user.email;
 
   return (
     <div className={`app ${sidebarCollapsed ? 'side-collapsed' : 'side-expanded'}`}>
@@ -454,6 +472,21 @@ export default function App({ user, onSignOut, onSessionEnded }: AppProps) {
         </p>
         <button
           type="button"
+          className="user-chip"
+          onClick={() => setTab('settings')}
+          aria-label={`Signed in as ${userName}. Open account settings`}
+          title={`Signed in as ${user.email}`}
+        >
+          <span className="user-avatar" aria-hidden="true">
+            {[...userName][0].toUpperCase()}
+          </span>
+          <span className="user-text">
+            <span className="user-name">{userName}</span>
+            {userName !== user.email && <span className="user-email">{user.email}</span>}
+          </span>
+        </button>
+        <button
+          type="button"
           className="theme-toggle"
           onClick={() => updateSettings({ theme: dark ? 'light' : 'dark' })}
           aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
@@ -462,16 +495,19 @@ export default function App({ user, onSignOut, onSessionEnded }: AppProps) {
           <Icon name={dark ? 'sun' : 'moon'} />
           <span className="theme-label">{dark ? 'Light mode' : 'Dark mode'}</span>
         </button>
-        <button
-          type="button"
-          className="theme-toggle sign-out"
-          onClick={() => onSignOut(false)}
-          aria-label={`Sign out (${user.email})`}
-          title={`Sign out (${user.email})`}
-        >
-          <Icon name="logout" />
-          <span className="theme-label">Sign out</span>
-        </button>
+        <div className="sign-out-row">
+          <button
+            type="button"
+            className="theme-toggle sign-out"
+            onClick={() => onSignOut(false)}
+            aria-label={`Sign out (${user.email})`}
+            title={`Sign out (${user.email})`}
+          >
+            <Icon name="logout" />
+            <span className="theme-label">Sign out</span>
+          </button>
+          <span className="app-version">v{APP_VERSION}</span>
+        </div>
       </header>
 
       <main>
@@ -499,7 +535,7 @@ export default function App({ user, onSignOut, onSessionEnded }: AppProps) {
             habits={habits}
             onSaveHabit={saveHabit}
             onAddHabit={addHabit}
-            onDeleteHabit={deleteHabit}
+            onDeleteHabit={(h) => void deleteHabit(h)}
             onMoveHabit={moveHabit}
             settings={settings}
             updateSettings={updateSettings}
@@ -519,6 +555,7 @@ export default function App({ user, onSignOut, onSessionEnded }: AppProps) {
         {tab === 'admin' && user.roles.includes('Admin') && <AdminView me={user} onSessionEnded={onSessionEnded} />}
       </main>
 
+      {dialog}
       {toast && (
         <div className="toast" role="status">
           {toast}
