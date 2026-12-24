@@ -1,4 +1,5 @@
 using HabitTracker.Api.Data;
+using HabitTracker.Api.Email;
 using HabitTracker.Api.Infrastructure;
 using HabitTracker.Api.Models;
 using Microsoft.AspNetCore.Antiforgery;
@@ -47,6 +48,13 @@ public static class AuthSetup
             .AddEntityFrameworkStores<AppDb>()
             .AddSignInManager()
             .AddDefaultTokenProviders();
+
+        // Password-reset links by email.
+        services.Configure<DataProtectionTokenProviderOptions>(o => o.TokenLifespan = PasswordResetMailer.LinkLifetime);
+        services.AddSingleton<MailSettings>();
+        services.AddSingleton<IMailSender, SmtpMailSender>();
+        services.AddSingleton<PasswordResetMailer>();
+        services.AddHostedService(s => s.GetRequiredService<PasswordResetMailer>());
 
         services.AddSingleton<DbTicketStore>();
         services.AddOptions<CookieAuthenticationOptions>(IdentityConstants.ApplicationScheme)

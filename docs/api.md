@@ -1,6 +1,6 @@
 # API Reference
 
-All endpoints are under `/api`. Apart from `/api/auth/csrf`, `/register`, `/login` and `/logout`, they need a signed-in user (otherwise `401`).
+All endpoints are under `/api`. Apart from `/api/auth/csrf`, `/register`, `/login`, `/logout`, `/forgot-password` and `/reset-password`, they need a signed-in user (otherwise `401`).
 Try them by hand with [`api/HabitTracker.http`](../api/HabitTracker.http). Errors use RFC 7807 problem details:
 `{ "status": 400, "title": "...", "error": "...", "errors": { "field": ["..."] } }`.
 
@@ -23,6 +23,9 @@ After signing out, get a new one from `GET /auth/csrf`.
 | `POST /auth/login` | Body `{ "email", "password", "rememberMe"? }`. `200` with `{ "user", "csrfToken" }`; `401` wrong email or password; `403` account locked. |
 | `POST /auth/logout` | Ends this session. |
 | `POST /auth/logout-all` | Ends every session of this user, on all devices. |
+| `POST /auth/forgot-password` | Body `{ "email" }`. Emails a reset link if the address has an account; `204` either way. `503` if email isn't set up. |
+| `POST /auth/reset-password` | Body `{ "user", "token", "password" }`, from the emailed link (once, within 1 hour). Unlocks the account and ends every session. `204`; `400` for a weak password or a dead link. |
+| `POST /auth/change-password` | Signed in. Body `{ "currentPassword", "newPassword" }`. Keeps this session and ends the others. `204`; `400` wrong or weak password; `403` after five wrong ones. |
 | `GET /auth/me` | The signed-in user: `{ "id", "email", "displayName", "roles": ["User"] }`. |
 
 Passwords: at least 8 characters with a lowercase letter and a digit. Five wrong passwords lock the account for 15 minutes.

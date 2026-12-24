@@ -46,5 +46,5 @@ Based on `project-scope.md` and `tech-stack.md`. Each phase ends with something 
 
 ## Phase 8: Hardening and release
 27. Playwright end-to-end tests of the main flows; accessibility and mobile checks.
-28. Email provider for password reset; final security review.
-29. ✅ Deploy on free tiers: web app on Vercel (forwards `/api` to Azure), API on Azure App Service F1 with a SQLite database file, GitHub Actions deploy workflow, one-way sync of the live data into LocalDB for local development, guide in docs/deploy-azure.md. Tasks 27–28 still to do.
+28. ✅ Password reset by email (any SMTP provider) and changing the password in Settings. Final security review still to do.
+29. ✅ Deploy on free tiers: web app on Vercel (forwards `/api` to Azure), API on Azure App Service F1 with a SQLite database file, GitHub Actions deploy workflow, one-way sync of the live data into LocalDB for local development, guide in docs/deploy-azure.md. Task 27 and the security review in 28 still to do.

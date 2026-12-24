@@ -3,6 +3,7 @@ import { EVERY_DAY, MONTHS, WEEKDAY_SHORT, describeDays } from '../lib/dates.ts'
 import { APP_VERSION } from '../lib/version.ts';
 import { useConfirm } from '../lib/useConfirm.tsx';
 import type { AuthUser, Habit, NotifState, Settings, YearMonth } from '../types.ts';
+import ChangePassword from './ChangePassword.tsx';
 import Icon, { HABIT_ICON_CHOICES, HabitIcon, ICONS, toHabitIconName } from './Icon.tsx';
 
 export type NewHabit = Pick<Habit, 'emoji' | 'name' | 'days'>;
@@ -16,6 +17,8 @@ export interface BeforeInstallPromptEvent extends Event {
 interface SettingsViewProps {
   user: AuthUser;
   onSignOut: (allDevices: boolean) => void;
+  onPasswordChanged: () => void;
+  onSessionEnded: () => void;
   habits: Habit[];
   onSaveHabit: (h: Habit) => void;
   onAddHabit: (h: NewHabit) => void;
@@ -43,6 +46,8 @@ export default function SettingsView(props: SettingsViewProps) {
   const {
     user,
     onSignOut,
+    onPasswordChanged,
+    onSessionEnded,
     habits,
     onSaveHabit,
     onAddHabit,
@@ -66,6 +71,7 @@ export default function SettingsView(props: SettingsViewProps) {
   } = props;
   const fileRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState<NewHabit>({ emoji: 'check', name: '', days: [...EVERY_DAY] });
+  const [changingPassword, setChangingPassword] = useState(false);
   const { ask, dialog } = useConfirm();
   const signOutEverywhere = async () => {
     const ok = await ask({
@@ -99,6 +105,9 @@ export default function SettingsView(props: SettingsViewProps) {
             {user.roles.includes('Admin') && <span className="pill"> Admin</span>}
           </p>
           <div className="btn-row">
+            <button className="btn ghost" aria-expanded={changingPassword} onClick={() => setChangingPassword((on) => !on)}>
+              Change password
+            </button>
             <button className="btn ghost" onClick={() => onSignOut(false)}>
               Sign out
             </button>
@@ -108,6 +117,17 @@ export default function SettingsView(props: SettingsViewProps) {
             <span className="app-version">v{APP_VERSION}</span>
           </div>
         </div>
+        {changingPassword && (
+          <ChangePassword
+            email={user.email}
+            onCancel={() => setChangingPassword(false)}
+            onSessionEnded={onSessionEnded}
+            onChanged={() => {
+              setChangingPassword(false);
+              onPasswordChanged();
+            }}
+          />
+        )}
       </div>
 
       <div className="card habits-card">

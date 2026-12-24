@@ -4,6 +4,13 @@ public record RegisterRequest(string? Email, string? Password, string? DisplayNa
 
 public record LoginRequest(string? Email, string? Password, bool? RememberMe);
 
+public record ForgotPasswordRequest(string? Email);
+
+/// <summary>User and token come from the link in the password-reset email.</summary>
+public record NewPasswordRequest(string? User, string? Token, string? Password);
+
+public record ChangePasswordRequest(string? CurrentPassword, string? NewPassword);
+
 public record AuthUserDto(string Id, string Email, string? DisplayName, string[] Roles);
 
 /// <summary>

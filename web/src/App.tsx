@@ -419,6 +419,11 @@ export default function App({ user, onSignOut, onSessionEnded }: AppProps) {
     setPushOn(null);
     removePush().catch(console.error);
   };
+  const passwordChanged = () => {
+    flash('Password changed');
+    // The server forgot every device's reminders with their sessions; this one is still signed in.
+    if (pushOn) registerPush().then(setPushOn, console.error);
+  };
   const testNotification = () => {
     const test = async () => {
       if (!pushOn) return showNotification('⏰ Habit reminder', 'This is how your daily reminder will look.');
@@ -565,6 +570,8 @@ export default function App({ user, onSignOut, onSessionEnded }: AppProps) {
           <SettingsView
             user={user}
             onSignOut={onSignOut}
+            onPasswordChanged={passwordChanged}
+            onSessionEnded={onSessionEnded}
             habits={habits}
             onSaveHabit={saveHabit}
             onAddHabit={addHabit}

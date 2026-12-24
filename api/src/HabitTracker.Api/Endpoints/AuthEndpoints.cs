@@ -1,9 +1,12 @@
 using System.Security.Claims;
+using HabitTracker.Api.Auth;
 using HabitTracker.Api.Data;
 using HabitTracker.Api.Dtos;
+using HabitTracker.Api.Email;
 using HabitTracker.Api.Infrastructure;
 using HabitTracker.Api.Models;
 using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -106,6 +109,72 @@ public static class AuthEndpoints
             return Results.NoContent();
         }).RequireAuthorization();
 
+        // Emails a reset link. The answer is the same whether or not the address has an account.
+        g.MapPost("/forgot-password", ([FromBody] ForgotPasswordRequest? req, MailSettings mail, PasswordResetMailer mailer) =>
+        {
+            if (string.IsNullOrWhiteSpace(req?.Email) || req.Email.Length > 256)
+                return Validation.Problem("email is required.");
+            if (!mail.IsConfigured)
+                return ApiProblem.Create(StatusCodes.Status503ServiceUnavailable,
+                    "Password reset by email isn't set up yet. Ask the admin to reset your password.");
+            mailer.Request(req.Email.Trim());
+            return Results.NoContent();
+        });
+
+        // Sets a new password with the link from that email. Ends every session, as whoever knew the old password may be signed in.
+        g.MapPost("/reset-password", async ([FromBody] NewPasswordRequest? req, UserManager<AppUser> users, AppDb db) =>
+        {
+            if (string.IsNullOrEmpty(req?.Password))
+                return Validation.Problem("password is required.");
+            var user = string.IsNullOrEmpty(req.User) ? null : await users.FindByIdAsync(req.User);
+            if (user is null || string.IsNullOrEmpty(req.Token) || AdminEndpoints.IsDeactivated(user))
+                return DeadLink();
+
+            var reset = await users.ResetPasswordAsync(user, req.Token, req.Password);
+            if (!reset.Succeeded)
+                return reset.Errors.Any(e => e.Code == nameof(IdentityErrorDescriber.InvalidToken))
+                    ? DeadLink()
+                    : Validation.Problem("The new password is invalid.", ToErrors(reset));
+
+            await users.ResetAccessFailedCountAsync(user);
+            await users.SetLockoutEndDateAsync(user, null);
+            await AdminEndpoints.EndSessionsAsync(db, users, user);
+            return Results.NoContent();
+        });
+
+        // Changes the password of the signed-in user, who stays signed in here and is signed out everywhere else.
+        g.MapPost("/change-password", async (
+            HttpContext ctx,
+            [FromBody] ChangePasswordRequest? req,
+            UserManager<AppUser> users,
+            SignInManager<AppUser> signIn,
+            AppDb db) =>
+        {
+            if (string.IsNullOrEmpty(req?.CurrentPassword) || string.IsNullOrEmpty(req.NewPassword))
+                return Validation.Problem("currentPassword and newPassword are required.");
+            var user = await users.GetUserAsync(ctx.User);
+            if (user is null)
+                return Results.Unauthorized();
+
+            // Wrong guesses count like failed sign-ins, so an open session can't be used to find the password.
+            var check = await signIn.CheckPasswordSignInAsync(user, req.CurrentPassword, lockoutOnFailure: true);
+            if (check.IsLockedOut)
+                return ApiProblem.Create(StatusCodes.Status403Forbidden, "Too many wrong passwords. Try again in 15 minutes.");
+            if (!check.Succeeded)
+                return Validation.Problem("The current password is wrong.");
+
+            var changed = await users.ChangePasswordAsync(user, req.CurrentPassword, req.NewPassword);
+            if (!changed.Succeeded)
+                return Validation.Problem("The new password is invalid.", ToErrors(changed));
+
+            var here = (await ctx.AuthenticateAsync(IdentityConstants.ApplicationScheme)).Properties?.Items[DbTicketStore.SessionIdItem];
+            await signIn.RefreshSignInAsync(user);
+            await db.Sessions.Where(s => s.UserId == user.Id && s.Id != here).ExecuteDeleteAsync();
+            // This device adds itself again.
+            await db.PushDevices.Where(d => d.UserId == user.Id).ExecuteDeleteAsync();
+            return Results.NoContent();
+        }).RequireAuthorization();
+
         g.MapGet("/me", async (ClaimsPrincipal principal, UserManager<AppUser> users) =>
         {
             var user = await users.GetUserAsync(principal);
@@ -114,6 +183,9 @@ public static class AuthEndpoints
 
         return g;
     }
+
+    private static IResult DeadLink() =>
+        Validation.Problem("This link has expired or was already used. Ask for a new one.");
 
     private static IResult WrongCredentials() =>
         ApiProblem.Create(StatusCodes.Status401Unauthorized, "Email or password is wrong.");

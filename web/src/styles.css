@@ -1443,6 +1443,24 @@ table.grid.compact .goal-col {
   color: var(--danger);
   font-size: 0.88rem;
 }
+.auth-ok {
+  margin: 0;
+  padding: 0.55rem 0.7rem;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+.change-password {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-width: 380px;
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
 .auth-primary {
   padding: 0.7rem 1rem;
   border-radius: 10px;
