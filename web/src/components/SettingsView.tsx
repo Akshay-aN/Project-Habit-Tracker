@@ -3,9 +3,10 @@ import { EVERY_DAY, MONTHS, WEEKDAY_SHORT, describeDays } from '../lib/dates.ts'
 import { APP_VERSION } from '../lib/version.ts';
 import { useConfirm } from '../lib/useConfirm.tsx';
 import type { AuthUser, Habit, NotifState, Settings, YearMonth } from '../types.ts';
+import ChangePassword from './ChangePassword.tsx';
 import Icon, { HABIT_ICON_CHOICES, HabitIcon, ICONS, toHabitIconName } from './Icon.tsx';
 
-export type NewHabit = Pick<Habit, 'emoji' | 'name' | 'days'>;
+export type NewHabit = Pick<Habit, 'emoji' | 'name' | 'days' | 'reminderTime'>;
 
 /** Chrome's install prompt event (not in the standard DOM typings). */
 export interface BeforeInstallPromptEvent extends Event {
@@ -16,6 +17,8 @@ export interface BeforeInstallPromptEvent extends Event {
 interface SettingsViewProps {
   user: AuthUser;
   onSignOut: (allDevices: boolean) => void;
+  onPasswordChanged: () => void;
+  onSessionEnded: () => void;
   habits: Habit[];
   onSaveHabit: (h: Habit) => void;
   onAddHabit: (h: NewHabit) => void;
@@ -43,6 +46,8 @@ export default function SettingsView(props: SettingsViewProps) {
   const {
     user,
     onSignOut,
+    onPasswordChanged,
+    onSessionEnded,
     habits,
     onSaveHabit,
     onAddHabit,
@@ -65,7 +70,8 @@ export default function SettingsView(props: SettingsViewProps) {
     isStandalone,
   } = props;
   const fileRef = useRef<HTMLInputElement>(null);
-  const [draft, setDraft] = useState<NewHabit>({ emoji: 'check', name: '', days: [...EVERY_DAY] });
+  const [draft, setDraft] = useState<NewHabit>({ emoji: 'check', name: '', days: [...EVERY_DAY], reminderTime: null });
+  const [changingPassword, setChangingPassword] = useState(false);
   const { ask, dialog } = useConfirm();
   const signOutEverywhere = async () => {
     const ok = await ask({
@@ -82,8 +88,8 @@ export default function SettingsView(props: SettingsViewProps) {
   const add = (e: FormEvent) => {
     e.preventDefault();
     if (!draft.name.trim()) return;
-    onAddHabit({ emoji: draft.emoji || 'check', name: draft.name.trim(), days: draft.days });
-    setDraft({ emoji: 'check', name: '', days: [...EVERY_DAY] });
+    onAddHabit({ emoji: draft.emoji || 'check', name: draft.name.trim(), days: draft.days, reminderTime: draft.reminderTime });
+    setDraft({ emoji: 'check', name: '', days: [...EVERY_DAY], reminderTime: null });
   };
 
   return (
@@ -99,6 +105,9 @@ export default function SettingsView(props: SettingsViewProps) {
             {user.roles.includes('Admin') && <span className="pill"> Admin</span>}
           </p>
           <div className="btn-row">
+            <button className="btn ghost" aria-expanded={changingPassword} onClick={() => setChangingPassword((on) => !on)}>
+              Change password
+            </button>
             <button className="btn ghost" onClick={() => onSignOut(false)}>
               Sign out
             </button>
@@ -108,6 +117,17 @@ export default function SettingsView(props: SettingsViewProps) {
             <span className="app-version">v{APP_VERSION}</span>
           </div>
         </div>
+        {changingPassword && (
+          <ChangePassword
+            email={user.email}
+            onCancel={() => setChangingPassword(false)}
+            onSessionEnded={onSessionEnded}
+            onChanged={() => {
+              setChangingPassword(false);
+              onPasswordChanged();
+            }}
+          />
+        )}
       </div>
 
       <div className="card habits-card">
@@ -116,6 +136,12 @@ export default function SettingsView(props: SettingsViewProps) {
           Pick the days each habit is for. It shows on Today only on those days, and its monthly goal is all of them. Deleting a habit hides
           it but keeps its history.
         </p>
+        <p className="muted">
+          Set a <Icon name="bell" className="inline-icon" /> time to be reminded of that habit by name on its days, if it isn't ticked yet.
+        </p>
+        {!(settings.notifyEnabled && notifState === 'granted') && habits.some((h) => h.reminderTime) && (
+          <p className="warn">Your habits have reminder times, but notifications are off here. Turn them on under Reminders below.</p>
+        )}
         <ul className="habit-editor">
           {habits.map((h, i) => (
             <HabitRow
@@ -138,6 +164,11 @@ export default function SettingsView(props: SettingsViewProps) {
             onChange={(e) => setDraft({ ...draft, name: e.target.value })}
           />
           <WeekdayPicker value={draft.days} onChange={(days) => setDraft({ ...draft, days })} />
+          <ReminderTime
+            value={draft.reminderTime}
+            onChange={(reminderTime) => setDraft((d) => ({ ...d, reminderTime }))}
+            label="Reminder time"
+          />
           <button className="btn" type="submit">
             Add
           </button>
@@ -150,6 +181,7 @@ export default function SettingsView(props: SettingsViewProps) {
           <span>Daily reminder time</span>
           <input type="time" value={settings.reminderTime} onChange={(e) => updateSettings({ reminderTime: e.target.value || '20:00' })} />
         </label>
+        <p className="muted">One reminder for everything still open. Habits with a later time of their own are left out.</p>
 
         <div className="option">
           <div>
@@ -169,7 +201,8 @@ export default function SettingsView(props: SettingsViewProps) {
               <Icon name="bell" className="inline-icon" /> App notifications
             </b>
             <p className="muted">
-              Notifies you around the reminder time if habits are still open, even when the app is closed. Turn it on once on each device.
+              Sends your habits' own reminders and the daily one, if they are still open, even when the app is closed. Turn it on once on
+              each device.
             </p>
             {pushOn === false && settings.notifyEnabled && notifState === 'granted' && (
               <p className="warn">This browser can't receive reminders from the server, so they show only while the app is open.</p>
@@ -310,6 +343,11 @@ function HabitRow({ h, first, last, onSave, onDelete, onMove }: HabitRowProps) {
         onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
       />
       <WeekdayPicker value={h.days} onChange={(days) => onSave({ ...h, days })} label={`Days for ${h.name}: ${describeDays(h.days)}`} />
+      <ReminderTime
+        value={h.reminderTime}
+        onChange={(reminderTime) => onSave({ ...h, reminderTime })}
+        label={`Reminder time for ${h.name}`}
+      />
       <div className="row-actions">
         <button className="icon-btn sm" disabled={first} onClick={() => onMove(h.id, -1)} aria-label="Move up">
           <Icon name="up" />
@@ -322,6 +360,56 @@ function HabitRow({ h, first, last, onSave, onDelete, onMove }: HabitRowProps) {
         </button>
       </div>
     </li>
+  );
+}
+
+/** A habit's own reminder time, with a button to remove it. */
+function ReminderTime({ value, onChange, label }: { value: string | null; onChange: (time: string | null) => void; label: string }) {
+  // The browser reports every step of typing a time; only save once it has settled.
+  const [typed, setTyped] = useState<string | null>(null);
+  const save = useRef(onChange);
+  useEffect(() => {
+    save.current = onChange;
+  });
+  useEffect(() => {
+    if (!typed) return;
+    const settle = window.setTimeout(() => {
+      save.current(typed);
+      setTyped(null);
+    }, 700);
+    return () => window.clearTimeout(settle);
+  }, [typed]);
+  const shown = typed ?? value ?? '';
+  const commit = () => {
+    if (typed) onChange(typed);
+    setTyped(null);
+  };
+  return (
+    <div className={`habit-time ${shown ? 'on' : ''}`}>
+      <Icon name="bell" color={shown ? undefined : 'currentColor'} />
+      <input
+        type="time"
+        value={shown}
+        aria-label={label}
+        title={label}
+        onChange={(e) => setTyped(e.target.value || null)}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === 'Enter' && commit()}
+      />
+      {shown && (
+        <button
+          type="button"
+          aria-label={`Remove: ${label}`}
+          title="Remove reminder"
+          onClick={() => {
+            setTyped(null);
+            onChange(null);
+          }}
+        >
+          ×
+        </button>
+      )}
+    </div>
   );
 }
 

@@ -1443,6 +1443,24 @@ table.grid.compact .goal-col {
   color: var(--danger);
   font-size: 0.88rem;
 }
+.auth-ok {
+  margin: 0;
+  padding: 0.55rem 0.7rem;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+.change-password {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-width: 380px;
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
 .auth-primary {
   padding: 0.7rem 1rem;
   border-radius: 10px;
@@ -1531,6 +1549,58 @@ table.grid.compact .goal-col {
 .habit-add {
   flex-wrap: wrap;
 }
+/* Asks for notification permission on a new device */
+.notify-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+.notify-banner p {
+  flex: 1 1 16rem;
+  margin: 0;
+}
+/* A habit's own reminder time */
+.habit-time {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex: none;
+  width: 8.1rem; /* room for the remove button, so rows line up */
+  height: 2rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--muted);
+}
+.habit-time:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.habit-time input {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 0.85rem;
+  outline: none;
+  box-shadow: none;
+}
+.habit-time.on input {
+  color: var(--text);
+}
+.habit-time button {
+  margin-left: auto;
+  padding: 0 0.2rem;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 1.1rem;
+  line-height: 1;
+}
 .account-row {
   display: flex;
   flex-wrap: wrap;
@@ -1564,7 +1634,8 @@ table.grid.compact .goal-col {
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas:
       'icon name actions'
-      'days days days';
+      'days days days'
+      'time time time';
     row-gap: 0.45rem;
   }
   .habit-editor li {
@@ -1591,6 +1662,11 @@ table.grid.compact .goal-col {
   .habit-editor li > .weekday-picker,
   .habit-add > .weekday-picker {
     grid-area: days;
+  }
+  .habit-editor li > .habit-time,
+  .habit-add > .habit-time {
+    grid-area: time;
+    justify-self: start;
   }
   .weekday-picker button {
     flex: 1;

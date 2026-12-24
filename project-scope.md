@@ -52,7 +52,7 @@ An AI coach that suggests the best plan for each user is planned for a later pha
 - Progress charts and trends: completion % per habit (ticked days ÷ scheduled days), current and best streak, and weekly/monthly trends.
 
 ### Reminders and Settings
-- A daily reminder time (browser notification).
+- A daily reminder time, and an optional time for each habit (browser notification).
 - Light or dark theme.
 - Export and import a backup file.
 
@@ -72,7 +72,7 @@ An AI coach that suggests the best plan for each user is planned for a later pha
 - Built on the old project (`D:\Claude-Project\Habit Tracker`), copied into `web/` and `api/`. See `docs/old-project-review.md`.
 
 ## Open Questions
-1. Email provider (see `tech-stack.md`).
+1. Which email account sends password resets (see `tech-stack.md`).
 
 ## Future Scope
 - **AI coach:** suggests a personalised habit plan and adjusts goals based on progress. Deferred for now.

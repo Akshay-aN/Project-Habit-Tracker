@@ -29,6 +29,7 @@ public static class HabitsEndpoints
             ClaimsPrincipal user,
             [FromBody] CreateHabitRequest? req,
             AppDb db,
+            UserClock clock,
             TimeProvider time) =>
         {
             if (req is null)
@@ -37,7 +38,7 @@ public static class HabitsEndpoints
             var errors = new Validation.Errors();
             if (req.Id is not null)
                 Validation.ValidateHabitId(req.Id, "id", errors);
-            Validation.ValidateHabitFields("", req.Name, req.Emoji, req.Days, nameRequired: true, errors);
+            Validation.ValidateHabitFields("", req.Name, req.Emoji, req.Days, req.ReminderTime, nameRequired: true, errors);
             if (errors.Any)
                 return Validation.Problem("The habit is invalid.", errors);
 
@@ -63,24 +64,27 @@ public static class HabitsEndpoints
                 Order = order,
                 CreatedAt = time.GetUtcNow(),
             };
+            if (!string.IsNullOrEmpty(req.ReminderTime))
+                habit.SetReminder(ReminderPlan.ParseTime(req.ReminderTime), clock.LocalNow(await db.TimeZoneOfAsync(userId)));
             db.Habits.Add(habit);
             // A concurrent create with the same id surfaces as a key violation, which the global handler turns into 409.
             await db.SaveChangesAsync();
             return Results.Created($"/api/habits/{habit.Id}", habit.ToDto());
         });
 
-        // Edit name, icon, weekdays or order. Fields left out (null) are unchanged.
+        // Edit name, icon, weekdays, order or reminder time. Fields left out (null) are unchanged.
         g.MapPut("/habits/{id}", async (
             ClaimsPrincipal user,
             string id,
             [FromBody] UpdateHabitRequest? req,
-            AppDb db) =>
+            AppDb db,
+            UserClock clock) =>
         {
             if (req is null)
                 return Validation.Problem("Request body is required.");
 
             var errors = new Validation.Errors();
-            Validation.ValidateHabitFields("", req.Name, req.Emoji, req.Days, nameRequired: false, errors);
+            Validation.ValidateHabitFields("", req.Name, req.Emoji, req.Days, req.ReminderTime, nameRequired: false, errors);
             if (errors.Any)
                 return Validation.Problem("The habit is invalid.", errors);
 
@@ -99,6 +103,12 @@ public static class HabitsEndpoints
                 habit.Days = WeekSchedule.FromDays(req.Days);
             if (req.Order is not null)
                 habit.Order = req.Order.Value;
+            if (req.ReminderTime is not null)
+            {
+                var reminder = ReminderPlan.ParseTime(req.ReminderTime);
+                if (reminder != habit.ReminderTime)
+                    habit.SetReminder(reminder, clock.LocalNow(await db.TimeZoneOfAsync(userId)));
+            }
 
             await db.SaveChangesAsync();
             return Results.Ok(habit.ToDto());
@@ -152,6 +162,13 @@ public static class HabitsEndpoints
         });
 
         return g;
+    }
+
+    /// <summary>Sets a habit's own reminder. A time that has already passed today starts tomorrow.</summary>
+    internal static void SetReminder(this Habit habit, TimeOnly? at, DateTime localNow)
+    {
+        habit.ReminderTime = at;
+        habit.LastReminderDate = at is { } t ? new ReminderPlan(true, t).HandledAfterChange(localNow) : null;
     }
 
     internal static IResult HabitNotFound(string id) => ApiProblem.NotFound($"Habit '{id}' not found.");

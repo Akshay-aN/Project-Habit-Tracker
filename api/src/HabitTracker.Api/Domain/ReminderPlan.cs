@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace HabitTracker.Api.Domain;
 
-/// <summary>When a user wants their daily reminder, read from the app's settings JSON.</summary>
+/// <summary>When a reminder goes out: the user's daily one (read from the app's settings JSON), or one habit's own.</summary>
 public readonly record struct ReminderPlan(bool Enabled, TimeOnly Time)
 {
     /// <summary>
@@ -25,8 +25,7 @@ public readonly record struct ReminderPlan(bool Enabled, TimeOnly Time)
                 return new(false, DefaultTime);
             var enabled = root.TryGetProperty("notifyEnabled", out var on) && on.ValueKind == JsonValueKind.True;
             var time = root.TryGetProperty("reminderTime", out var t) && t.ValueKind == JsonValueKind.String
-                && TimeOnly.TryParseExact(t.GetString(), "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)
-                ? parsed
+                ? ParseTime(t.GetString()) ?? DefaultTime
                 : DefaultTime;
             return new(enabled, time);
         }
@@ -35,6 +34,10 @@ public readonly record struct ReminderPlan(bool Enabled, TimeOnly Time)
             return new(false, DefaultTime);
         }
     }
+
+    /// <summary>Reads "HH:mm"; null if it's anything else.</summary>
+    public static TimeOnly? ParseTime(string? s) =>
+        TimeOnly.TryParseExact(s, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time) ? time : null;
 
     /// <summary>Whether today's reminder should go out now. <paramref name="handled"/> is the last date already dealt with.</summary>
     public bool IsDue(DateTime localNow, DateOnly? handled)

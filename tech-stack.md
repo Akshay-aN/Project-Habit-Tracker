@@ -63,7 +63,7 @@ See `project-scope.md` for features and requirements.
   - **Users can sign out of all devices.**
 - **CSRF protection:** ASP.NET Core antiforgery tokens on requests that change data, alongside `SameSite` cookies.
 - **Same origin:** serve the React app and the API from the same domain (e.g. the API serves the built frontend, or a reverse proxy routes `/api`). The cookie then works without cross-site settings.
-- **Password reset** needs an email provider (to be confirmed).
+- **Password reset** emails a link (once, 1 hour) through any SMTP provider, with `MailKit`. Signed-in users change their password in Settings.
 
 ## Reminders
 - Web Push (`Lib.Net.Http.WebPush`) sends notifications to each subscribed device. The VAPID keys are made on first use and kept in the database, so there is nothing to configure.
@@ -92,4 +92,4 @@ See `project-scope.md` for features and requirements.
 - The old project's Export file goes into **Settings → Restore**, so existing history comes across. It replaces what is in the account, so do it first.
 
 ## To Be Confirmed
-- Email provider for password reset.
+- Which email account sends password resets (settings in docs/deploy-azure.md).

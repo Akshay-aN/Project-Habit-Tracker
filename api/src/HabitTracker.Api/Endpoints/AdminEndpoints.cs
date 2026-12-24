@@ -198,7 +198,7 @@ public static class AdminEndpoints
     }
 
     /// <summary>Ends every session of the user, with the reminders to those devices, and invalidates sign-ins made before now.</summary>
-    private static async Task EndSessionsAsync(AppDb db, UserManager<AppUser> users, AppUser user)
+    internal static async Task EndSessionsAsync(AppDb db, UserManager<AppUser> users, AppUser user)
     {
         await users.UpdateSecurityStampAsync(user);
         await db.Sessions.Where(s => s.UserId == user.Id).ExecuteDeleteAsync();

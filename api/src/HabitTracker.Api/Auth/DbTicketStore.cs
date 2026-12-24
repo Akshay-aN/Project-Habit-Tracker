@@ -19,6 +19,9 @@ public sealed class DbTicketStore(IServiceScopeFactory scopes, TimeProvider time
     /// <summary>How long a session lasts without activity. Each request in the second half renews it.</summary>
     public static readonly TimeSpan Lifetime = TimeSpan.FromDays(14);
 
+    /// <summary>The key in the sign-in's properties that holds its own row id in Sessions.</summary>
+    public const string SessionIdItem = "session_id";
+
     public async Task<string> StoreAsync(AuthenticationTicket ticket)
     {
         var key = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
@@ -59,7 +62,10 @@ public sealed class DbTicketStore(IServiceScopeFactory scopes, TimeProvider time
         var session = await db.Sessions.AsNoTracking().FirstOrDefaultAsync(s => s.Id == Hash(key));
         if (session is null || session.ExpiresAt <= time.GetUtcNow())
             return null;
-        return TicketSerializer.Default.Deserialize(session.Ticket);
+        var ticket = TicketSerializer.Default.Deserialize(session.Ticket);
+        if (ticket is not null)
+            ticket.Properties.Items[SessionIdItem] = session.Id;
+        return ticket;
     }
 
     public async Task RemoveAsync(string key)

@@ -5,6 +5,7 @@ using HabitTracker.Api.Domain;
 using HabitTracker.Api.Dtos;
 using HabitTracker.Api.Models;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace HabitTracker.Api.Endpoints;
 
@@ -27,6 +28,8 @@ public static class SettingsEndpoints
             var after = ReminderPlan.Read(row.DataJson);
             if (after.Enabled && after != before)
                 row.LastReminderDate = after.HandledAfterChange(clock.LocalNow(row.TimeZone));
+            if (after.Enabled && !before.Enabled)
+                await PlanHabitsAsync(db, row.UserId, clock.LocalNow(row.TimeZone));
             await db.SaveChangesAsync();
             return Results.NoContent();
         });
@@ -45,17 +48,25 @@ public static class SettingsEndpoints
             var timeZone = UserClock.CurrentName(req!.TimeZone!);
             if (row.TimeZone != timeZone)
             {
-                // The reminder time now means another moment, so plan today's reminder again.
+                // Reminder times now mean another moment, so plan today's reminders again.
                 row.TimeZone = timeZone;
                 var plan = ReminderPlan.Read(row.DataJson);
                 if (plan.Enabled)
                     row.LastReminderDate = plan.HandledAfterChange(clock.LocalNow(timeZone));
+                await PlanHabitsAsync(db, row.UserId, clock.LocalNow(timeZone));
             }
             await db.SaveChangesAsync();
             return Results.NoContent();
         });
 
         return g;
+    }
+
+    /// <summary>Plans today's reminders of single habits again: times still to come go out today, the others tomorrow.</summary>
+    private static async Task PlanHabitsAsync(AppDb db, string userId, DateTime localNow)
+    {
+        foreach (var habit in await db.Habits.Where(h => h.UserId == userId && h.ReminderTime != null).ToListAsync())
+            habit.SetReminder(habit.ReminderTime, localNow);
     }
 
     private static async Task<UserSettings> GetOrAddAsync(AppDb db, string userId)

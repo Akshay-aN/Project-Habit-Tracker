@@ -7,8 +7,8 @@ using Microsoft.EntityFrameworkCore;
 namespace HabitTracker.Api.Push;
 
 /// <summary>
-/// Once a minute, sends the daily reminder to users whose reminder time has come in their own time zone
-/// and who still have habits left today.
+/// Once a minute, sends the reminders whose time has come in the user's own time zone, if there is still
+/// something to tick: the daily one, and those of habits with their own time.
 /// </summary>
 public sealed class ReminderService(
     IServiceScopeFactory scopes,
@@ -31,7 +31,7 @@ public sealed class ReminderService(
                     scope.ServiceProvider.GetRequiredService<UserClock>(),
                     stoppingToken);
                 if (sent > 0)
-                    logger.LogInformation("Sent reminders to {Count} devices", sent);
+                    logger.LogInformation("Sent {Count} reminder notifications", sent);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -41,30 +41,48 @@ public sealed class ReminderService(
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 
-    /// <summary>Sends every reminder due now. Returns how many devices got one.</summary>
+    /// <summary>Sends every reminder due now: the daily ones and those of single habits. Returns how many notifications went out.</summary>
     public static async Task<int> SendDueAsync(AppDb db, IPushSender sender, UserClock clock, CancellationToken ct = default)
     {
         var rows = await db.Settings.Where(s => db.PushDevices.Any(d => d.UserId == s.UserId)).ToListAsync(ct);
+        var timed = (await db.Habits
+            .Where(h => h.ReminderTime != null && h.ArchivedAt == null && db.PushDevices.Any(d => d.UserId == h.UserId))
+            .OrderBy(h => h.Order)
+            .ToListAsync(ct)).ToLookup(h => h.UserId);
         var sent = 0;
 
         foreach (var row in rows)
         {
             var now = clock.LocalNow(row.TimeZone);
-            if (!ReminderPlan.Read(row.DataJson).IsDue(now, row.LastReminderDate))
+            var today = DateOnly.FromDateTime(now);
+            var plan = ReminderPlan.Read(row.DataJson);
+            if (!plan.Enabled)
+                continue;
+            var daily = plan.IsDue(now, row.LastReminderDate);
+            var due = timed[row.UserId].Where(h => new ReminderPlan(true, h.ReminderTime!.Value).IsDue(now, h.LastReminderDate)).ToList();
+            if (!daily && due.Count == 0)
                 continue;
 
             // Marked first: a crash half way may lose a reminder, but never repeats it every minute.
-            var today = DateOnly.FromDateTime(now);
-            row.LastReminderDate = today;
+            if (daily)
+                row.LastReminderDate = today;
+            foreach (var habit in due)
+                habit.LastReminderDate = today;
             await db.SaveChangesAsync(ct);
 
             var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == row.UserId, ct);
             if (user is null || AdminEndpoints.IsDeactivated(user))
                 continue;
 
-            var left = await HabitsLeftAsync(db, row.UserId, today, ct);
-            if (left > 0)
-                sent += await SendToUserAsync(db, sender, row.UserId, Note(left), ct);
+            var open = await OpenHabitsAsync(db, row.UserId, today, ct);
+            var missed = due.Where(h => open.Any(o => o.Id == h.Id)).ToList();
+            if (missed.Count > 0)
+                sent += await SendToUserAsync(db, sender, row.UserId, HabitNote(missed), ct);
+
+            // Leaves out habits whose own reminder comes at the same time or later.
+            var left = open.Count(h => h.ReminderTime is null || h.ReminderTime < plan.Time);
+            if (daily && left > 0)
+                sent += await SendToUserAsync(db, sender, row.UserId, DailyNote(left), ct);
         }
         return sent;
     }
@@ -84,16 +102,30 @@ public sealed class ReminderService(
         return sent;
     }
 
-    private static PushNote Note(int left) =>
+    private static PushNote DailyNote(int left) =>
         new("⏰ Habit reminder", $"{left} habit{(left == 1 ? "" : "s")} left today. Keep your streak alive! 🔥");
 
-    private static async Task<int> HabitsLeftAsync(AppDb db, string userId, DateOnly today, CancellationToken ct)
+    /// <summary>Habits due at the same moment share one notification.</summary>
+    private static PushNote HabitNote(List<Habit> habits)
+    {
+        const string body = "Not ticked yet today. Keep your streak alive! 🔥";
+        var tag = $"habit-{habits[0].Id}";
+        if (habits.Count == 1)
+            return new($"⏰ {habits[0].Name}", body, tag);
+        var names = string.Join(", ", habits.Take(3).Select(h => h.Name)) + (habits.Count > 3 ? $" and {habits.Count - 3} more" : "");
+        return new($"⏰ {habits.Count} habits to do", $"{names}. {body}", tag);
+    }
+
+    private sealed record OpenHabit(string Id, byte Days, TimeOnly? ReminderTime);
+
+    /// <summary>Habits scheduled today that aren't ticked yet.</summary>
+    private static async Task<List<OpenHabit>> OpenHabitsAsync(AppDb db, string userId, DateOnly today, CancellationToken ct)
     {
         var open = await db.Habits
             .Where(h => h.UserId == userId && h.ArchivedAt == null)
             .Where(h => !db.Checks.Any(c => c.UserId == userId && c.HabitId == h.Id && c.CheckDate == today))
-            .Select(h => h.Days)
+            .Select(h => new OpenHabit(h.Id, h.Days, h.ReminderTime))
             .ToListAsync(ct);
-        return open.Count(days => WeekSchedule.IsScheduled(days, today));
+        return open.Where(h => WeekSchedule.IsScheduled(h.Days, today)).ToList();
     }
 }

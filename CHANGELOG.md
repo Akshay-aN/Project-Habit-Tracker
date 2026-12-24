@@ -1,5 +1,28 @@
 # Changelog
 
+## 2026-12-24: 1.4.0, a reminder time for each habit
+
+**Database:** one migration (`HabitReminders`) for each database. It only adds two columns to `Habits`, and runs by
+itself when the API starts.
+
+| Area | Change | Files |
+|---|---|---|
+| Reminders | Each habit can have its own reminder time. If it isn't ticked by then on one of its days, a notification names it. Habits due at the same moment share one. The daily reminder stays, and leaves out habits whose own time is still to come. | `Push/ReminderService.cs`, `Models/Habit.cs`, `Endpoints/HabitsEndpoints.cs` |
+| Reminders | Different reminders no longer replace each other on a device that was off, and a reminder alerts again when an older one is still unread. | `Push/PushSender.cs`, `web/src/sw.ts` |
+| Web | Reminders are on by default, for existing accounts too (except where the user seems to have turned them off). Each device still needs permission once, so a banner on the main screen asks for it. | `App.tsx`, `lib/reminders.ts` |
+| Web | Time box for each habit in **Settings → My habits**. Backups include the times. | `SettingsView.tsx`, `lib/reminders.ts`, `App.tsx` |
+
+## 2026-12-24: 1.3.0, password reset
+
+**Before release:** add the `App__Url` and `Email__*` settings in Azure (docs/deploy-azure.md, step 9). Until then,
+"Forgot password?" tells people to ask the admin. No database change.
+
+| Area | Change | Files |
+|---|---|---|
+| Sign-in | "Forgot password?" emails a link for choosing a new password. It works once, for 1 hour, unlocks a locked account and signs out every device. The answer doesn't reveal whether an address has an account. | `Email/`, `Endpoints/AuthEndpoints.cs`, `AuthScreen.tsx`, `NewPasswordScreen.tsx`, `lib/resetLink.ts` |
+| Settings | **Change password** under Account. This device stays signed in; the others are signed out. | `ChangePassword.tsx`, `SettingsView.tsx`, `Auth/DbTicketStore.cs` |
+| API | New package: MailKit (SMTP). | `HabitTracker.Api.csproj` |
+
 ## 2026-12-24: 1.2.1, reminders at the right time
 
 | Area | Change | Files |

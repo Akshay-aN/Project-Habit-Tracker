@@ -119,6 +119,29 @@ The API sends reminders itself, but the free plan sleeps after about 20 quiet mi
 - If you move to a new address, set `Push__Subject` to it (push services use it to contact the sender).
 - Each person turns reminders on in **Settings → App notifications**, once per device. On an iPhone, add the app to the Home Screen first.
 
+## 9. Password-reset emails
+
+"Forgot password?" emails a link, so the API needs an email account to send from. Until it is set up, people are told
+to ask the admin. Any SMTP provider works. With Gmail:
+
+1. Use a Google account with **2-Step Verification** on, and create an **app password** for it at
+   <https://myaccount.google.com/apppasswords>. This is not the account's normal password.
+2. Web App → **Settings → Environment variables** → add these, then **Apply** (the app restarts):
+
+| Name | Value |
+|---|---|
+| `App__Url` | The address people use, e.g. `https://<your-vercel-address>`. Links in the emails open it. |
+| `Email__Host` | `smtp.gmail.com` |
+| `Email__Port` | `587` (the default; `465` also works, `25` doesn't) |
+| `Email__User` | The Gmail address |
+| `Email__Password` | The app password |
+| `Email__From` | `Habit Tracker <the Gmail address>` |
+
+3. Check: sign-in page → **Forgot password?** → your email. Look in the spam folder too.
+
+The link works once, for 1 hour. The page gives the same answer whether or not the address has an account.
+Failed emails are in the **Log stream** as `Sending a password-reset email failed`.
+
 ## Moving off Azure SQL (if you created it earlier)
 
 1. In step 3's settings, add `Database__Provider` and `ConnectionStrings__Sqlite`, and remove the `Default` connection string.
@@ -137,6 +160,7 @@ The API sends reminders itself, but the free plan sleeps after about 20 quiet mi
 | "Admin:Email is set but Admin:Password is not" | Set both, or neither. |
 | Site stops working late in the day | The F1 plan's 60 CPU minutes ran out; it resets daily. |
 | Reminders don't arrive | Settings → App notifications → **Test**. If that works, check **Actions → Wake for reminders** is running. If not, turn notifications off and on, and check the device's own notification settings. On an office network, security software that inspects traffic (e.g. Zscaler) can stop Chrome receiving push: try another network, or ask IT to exclude `mtalk.google.com`. |
+| No password-reset email | Spam folder first. Then the **Log stream**: an authentication error means `Email__User` or `Email__Password` (the app password) is wrong. One email per account every 2 minutes. |
 | Local sync: "not an admin" or "Signing in … failed" | `Sync:Email` must be an admin account on the live app, with its live password. |
 
 ## Security notes

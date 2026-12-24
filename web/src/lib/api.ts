@@ -5,6 +5,7 @@
 // and GET /api/auth/csrf gives one for the current sign-in (e.g. after a page reload).
 // In development, Vite proxies /api to the API (see vite.config.ts), so the app and API share one origin.
 import type { AuthUser, StatsReport } from '../types.ts';
+import type { ResetLink } from './resetLink.ts';
 
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? '';
 
@@ -118,6 +119,22 @@ export const login = (email: string, password: string): Promise<AuthUser> => sig
 
 export const register = (email: string, password: string, displayName: string): Promise<AuthUser> =>
   signIn('/auth/register', { email, password, displayName: displayName.trim() || undefined });
+
+/** Emails a link for choosing a new password, if the address has an account. */
+export async function forgotPassword(email: string): Promise<void> {
+  await refreshCsrf();
+  await send('POST', '/auth/forgot-password', { email });
+}
+
+/** Sets a new password with the link from that email. Ends every session of the account. */
+export async function resetPassword(link: ResetLink, password: string): Promise<void> {
+  await refreshCsrf();
+  await send('POST', '/auth/reset-password', { ...link, password });
+}
+
+/** Changes the signed-in user's password. Other devices are signed out. */
+export const changePassword = (currentPassword: string, newPassword: string): Promise<void> =>
+  send('POST', '/auth/change-password', { currentPassword, newPassword });
 
 export async function logout(allDevices = false): Promise<void> {
   try {

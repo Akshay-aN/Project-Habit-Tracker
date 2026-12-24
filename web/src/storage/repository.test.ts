@@ -12,13 +12,17 @@ describe('backups', () => {
       settings: { theme: 'dark' },
     });
     const data = parseBackup(old);
-    expect(data.habits).toEqual([{ id: 'h1', emoji: 'water', name: 'Water', days: [0, 1, 2, 3, 4, 5, 6], order: 3, archivedAt: null }]);
+    expect(data.habits).toEqual([
+      { id: 'h1', emoji: 'water', name: 'Water', days: [0, 1, 2, 3, 4, 5, 6], order: 3, archivedAt: null, reminderTime: null },
+    ]);
     expect(data.checks).toEqual(['h1|2026-12-01']);
     expect(data.settings).toEqual({ theme: 'dark' });
   });
 
-  it('round-trips weekdays and archived habits', () => {
-    const habits = [{ id: 'gym', emoji: 'workout', name: 'Gym', days: [1, 3], order: 0, archivedAt: '2026-12-01T00:00:00Z' }];
+  it('round-trips weekdays, archived habits and reminder times', () => {
+    const habits = [
+      { id: 'gym', emoji: 'workout', name: 'Gym', days: [1, 3], order: 0, archivedAt: '2026-12-01T00:00:00Z', reminderTime: '07:30' },
+    ];
     const text = buildBackup({ habits, checks: ['gym|2026-11-30'], settings: { theme: 'light' } as Settings });
     expect(parseBackup(text).habits).toEqual(habits);
   });

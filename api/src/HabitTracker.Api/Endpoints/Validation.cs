@@ -58,7 +58,7 @@ internal static partial class Validation
     }
 
     /// <summary>Checks a habit's editable fields. Null fields are skipped unless required.</summary>
-    public static void ValidateHabitFields(string prefix, string? name, string? emoji, int[]? days, bool nameRequired, Errors errors)
+    public static void ValidateHabitFields(string prefix, string? name, string? emoji, int[]? days, string? reminderTime, bool nameRequired, Errors errors)
     {
         if (name is null)
         {
@@ -72,6 +72,9 @@ internal static partial class Validation
 
         if (emoji is { Length: > HabitEmojiMax })
             errors.Add($"{prefix}emoji", $"emoji must be at most {HabitEmojiMax} characters.");
+
+        if (!string.IsNullOrEmpty(reminderTime) && ReminderPlan.ParseTime(reminderTime) is null)
+            errors.Add($"{prefix}reminderTime", "reminderTime must look like \"07:30\", or be empty for none.");
 
         if (days is not null)
         {

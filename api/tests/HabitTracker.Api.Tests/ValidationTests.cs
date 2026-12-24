@@ -44,7 +44,7 @@ public class ValidationTests
     public void ValidateHabitFields_accepts_a_valid_habit()
     {
         var errors = new Validation.Errors();
-        Validation.ValidateHabitFields("", "Water Intake", "water", [1, 3, 5], nameRequired: true, errors);
+        Validation.ValidateHabitFields("", "Water Intake", "water", [1, 3, 5], reminderTime: null, nameRequired: true, errors);
         Assert.False(errors.Any);
     }
 
@@ -52,7 +52,7 @@ public class ValidationTests
     public void ValidateHabitFields_rejects_blank_name_and_bad_days()
     {
         var errors = new Validation.Errors();
-        Validation.ValidateHabitFields("", " ", "", [7], nameRequired: true, errors);
+        Validation.ValidateHabitFields("", " ", "", [7], reminderTime: null, nameRequired: true, errors);
         Assert.Contains("name", errors.Map.Keys);
         Assert.Contains("days", errors.Map.Keys);
     }
@@ -61,7 +61,7 @@ public class ValidationTests
     public void ValidateHabitFields_rejects_an_empty_schedule()
     {
         var errors = new Validation.Errors();
-        Validation.ValidateHabitFields("", null, null, [], nameRequired: false, errors);
+        Validation.ValidateHabitFields("", null, null, [], reminderTime: null, nameRequired: false, errors);
         Assert.Contains("days", errors.Map.Keys);
     }
 }

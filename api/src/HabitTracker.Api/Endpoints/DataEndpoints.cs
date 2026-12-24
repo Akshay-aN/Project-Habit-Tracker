@@ -54,7 +54,8 @@ public static class DataEndpoints
             TimeProvider time) =>
         {
             var userId = user.UserId();
-            var latest = clock.LatestTickableDate(await db.TimeZoneOfAsync(userId));
+            var timeZone = await db.TimeZoneOfAsync(userId);
+            var latest = clock.LatestTickableDate(timeZone);
 
             // Validate everything before touching the database.
             var errors = Validate(req, latest, out var checks);
@@ -73,16 +74,22 @@ public static class DataEndpoints
                 await db.Habits.Where(h => h.UserId == userId).ExecuteDeleteAsync();
 
                 var now = time.GetUtcNow();
-                db.Habits.AddRange(req!.Habits!.Select(h => new Habit
+                var localNow = clock.LocalNow(timeZone);
+                db.Habits.AddRange(req!.Habits!.Select(h =>
                 {
-                    UserId = userId,
-                    Id = h!.Id!,
-                    Emoji = h.Emoji ?? "",
-                    Name = h.Name!.Trim(),
-                    Days = h.Days is null ? WeekSchedule.EveryDay : WeekSchedule.FromDays(h.Days),
-                    Order = h.Order,
-                    CreatedAt = now,
-                    ArchivedAt = h.ArchivedAt,
+                    var habit = new Habit
+                    {
+                        UserId = userId,
+                        Id = h!.Id!,
+                        Emoji = h.Emoji ?? "",
+                        Name = h.Name!.Trim(),
+                        Days = h.Days is null ? WeekSchedule.EveryDay : WeekSchedule.FromDays(h.Days),
+                        Order = h.Order,
+                        CreatedAt = now,
+                        ArchivedAt = h.ArchivedAt,
+                    };
+                    habit.SetReminder(ReminderPlan.ParseTime(h.ReminderTime), localNow);
+                    return habit;
                 }));
 
                 db.Checks.AddRange(checks.Select(c =>
@@ -145,7 +152,7 @@ public static class DataEndpoints
             if (errors.Map.Count == before && !habitIds.Add(h.Id!))
                 errors.Add($"{key}.id", $"Duplicate habit id '{h.Id}'.");
 
-            Validation.ValidateHabitFields($"{key}.", h.Name, h.Emoji, h.Days, nameRequired: true, errors);
+            Validation.ValidateHabitFields($"{key}.", h.Name, h.Emoji, h.Days, h.ReminderTime, nameRequired: true, errors);
         }
 
         var seen = new HashSet<(string, DateOnly)>();

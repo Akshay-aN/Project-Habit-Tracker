@@ -20,7 +20,7 @@ public sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
 /// Runs the real API in memory with a fresh SQLite file and a fixed clock.
 /// Sign-in is real: clients register, keep the session cookie and send the CSRF token.
 /// </summary>
-public sealed class ApiFactory(Dictionary<string, string>? settings = null) : WebApplicationFactory<Program>
+public sealed class ApiFactory(Dictionary<string, string>? settings = null, Action<IServiceCollection>? services = null) : WebApplicationFactory<Program>
 {
     public const string Password = "habits2026";
 
@@ -37,7 +37,11 @@ public sealed class ApiFactory(Dictionary<string, string>? settings = null) : We
         foreach (var (key, value) in settings ?? [])
             builder.UseSetting(key, value);
 
-        builder.ConfigureTestServices(services => services.AddSingleton<TimeProvider>(Time));
+        builder.ConfigureTestServices(s =>
+        {
+            s.AddSingleton<TimeProvider>(Time);
+            services?.Invoke(s);
+        });
     }
 
     /// <summary>A client with cookies, holding a CSRF token, not signed in.</summary>

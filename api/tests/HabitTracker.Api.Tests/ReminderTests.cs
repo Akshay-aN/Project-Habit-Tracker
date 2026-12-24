@@ -250,6 +250,109 @@ public class ReminderTests
         Assert.Equal(first, (await restarted.GetAsync()).PublicKey);
     }
 
+    private static async Task SetHabitTime(HttpClient c, string id, string time) =>
+        (await c.PutAsJsonAsync($"/api/habits/{id}", new { reminderTime = time })).EnsureSuccessStatusCode();
+
+    [Fact]
+    public async Task A_habit_with_its_own_time_is_reminded_by_name_once_a_day_if_it_is_not_ticked()
+    {
+        using var api = new ApiFactory();
+        var c = await UserInIndia(api, "asha", "23:00");
+        await SetHabitTime(c, "read", "16:00");
+        await SetHabitTime(c, "sunday", "16:00"); // not scheduled today
+        Assert.Empty((await Run(api)).Sent); // 15:30
+
+        api.Time.Now = api.Time.Now.AddMinutes(30);
+        var note = Assert.Single((await Run(api)).Sent).Note;
+        Assert.Contains("Read", note.Title);
+        Assert.Equal("habit-read", note.Tag);
+        api.Time.Now = api.Time.Now.AddMinutes(1);
+        Assert.Empty((await Run(api)).Sent);
+
+        api.Time.Now = api.Time.Now.AddDays(1);
+        (await c.TickAsync("read", "2026-12-23")).EnsureSuccessStatusCode();
+        Assert.Empty((await Run(api)).Sent);
+        api.Time.Now = api.Time.Now.AddDays(1);
+        Assert.Single((await Run(api)).Sent);
+    }
+
+    [Fact]
+    public async Task Habits_have_different_times_and_those_at_the_same_time_share_a_notification()
+    {
+        using var api = new ApiFactory();
+        var c = await UserInIndia(api, "asha", "23:00");
+        await SetHabitTime(c, "read", "16:00");
+        foreach (var (id, time) in new[] { ("walk", "16:00"), ("water", "17:00") })
+            (await c.PostAsJsonAsync("/api/habits", new { id, name = id, reminderTime = time })).EnsureSuccessStatusCode();
+
+        api.Time.Now = api.Time.Now.AddMinutes(30);
+        Assert.Contains("Read, walk.", Assert.Single((await Run(api)).Sent).Note.Body);
+        api.Time.Now = api.Time.Now.AddHours(1);
+        Assert.Contains("water", Assert.Single((await Run(api)).Sent).Note.Title);
+    }
+
+    [Theory]
+    [InlineData("15:35", 1)] // missed: the daily reminder at 16:00 counts it again
+    [InlineData("16:00", 0)] // reminded by itself at that moment
+    [InlineData("22:00", 0)] // its own reminder is still to come
+    public async Task The_daily_reminder_leaves_out_habits_whose_own_time_is_not_over(string habitTime, int daily)
+    {
+        using var api = new ApiFactory();
+        var c = await UserInIndia(api, "asha", "16:00");
+        await SetHabitTime(c, "read", habitTime);
+        api.Time.Now = api.Time.Now.AddMinutes(5);
+        await Run(api);
+        api.Time.Now = api.Time.Now.AddMinutes(25);
+        Assert.Equal(daily, (await Run(api)).Sent.Count(s => s.Note.Tag == PushNote.Daily));
+    }
+
+    [Fact]
+    public async Task A_habit_time_already_past_starts_tomorrow_and_an_empty_one_removes_it()
+    {
+        using var api = new ApiFactory();
+        var c = await UserInIndia(api, "asha", "23:00");
+        await SetHabitTime(c, "read", "15:00");
+        Assert.Empty((await Run(api)).Sent);
+        await c.PutAsJsonAsync("/api/habits/read", new { name = "Read more" }); // keeps the time
+        Assert.Equal("15:00", (await c.GetFromJsonAsync<List<HabitDto>>("/api/habits"))!.Single(h => h.Id == "read").ReminderTime);
+
+        api.Time.Now = api.Time.Now.AddDays(1);
+        Assert.Single((await Run(api)).Sent);
+        await SetHabitTime(c, "read", "");
+        api.Time.Now = api.Time.Now.AddDays(1);
+        Assert.Empty((await Run(api)).Sent);
+        Assert.Equal(HttpStatusCode.BadRequest, (await c.PutAsJsonAsync("/api/habits/read", new { reminderTime = "25:00" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Habit_times_stop_with_notifications_off_and_do_not_fire_at_once_when_turned_on()
+    {
+        using var api = new ApiFactory();
+        var c = await UserInIndia(api, "asha", "23:00");
+        await SetHabitTime(c, "read", "16:00");
+        await SetReminder(c, "23:00", on: false);
+        api.Time.Now = api.Time.Now.AddHours(1);
+        Assert.Empty((await Run(api)).Sent);
+        await SetReminder(c, "23:00");
+        Assert.Empty((await Run(api)).Sent);
+    }
+
+    [Fact]
+    public async Task A_backup_brings_habit_times_back()
+    {
+        using var api = new ApiFactory();
+        var c = await UserInIndia(api, "asha", "23:00");
+        (await c.PutAsJsonAsync("/api/data", new
+        {
+            habits = new[] { new { id = "a", name = "A", order = 0, reminderTime = (string?)"16:00" }, new { id = "b", name = "B", order = 1, reminderTime = (string?)null } },
+            checks = Array.Empty<string>(),
+            settings = new { notifyEnabled = true, reminderTime = "23:00" },
+        })).EnsureSuccessStatusCode();
+        Assert.Equal(["16:00", null], (await c.GetFromJsonAsync<StoredDataDto>("/api/data"))!.Habits.Select(h => h.ReminderTime));
+        api.Time.Now = api.Time.Now.AddMinutes(30);
+        Assert.Equal("⏰ A", Assert.Single((await Run(api)).Sent).Note.Title);
+    }
+
     private sealed class PushServiceStub(HttpStatusCode answer) : HttpMessageHandler
     {
         public HttpRequestMessage? Request { get; private set; }
@@ -288,6 +391,7 @@ public class ReminderTests
 
         Assert.Equal(expected, result);
         Assert.Equal("vapid", stub.Request!.Headers.Authorization?.Scheme);
+        Assert.Matches("^[A-Za-z0-9_-]{32}$", Assert.Single(stub.Request.Headers.GetValues("Topic")));
         Assert.Contains("\"body\":\"3 habits left\"", Decrypt(stub.Body, browser, browserPublic, auth));
     }
 
