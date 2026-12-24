@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-24: 1.1.0, in-app dialogs, signed-in user and version in the sidebar
+
+Web app only: no API or database changes.
+
+### Changes
+
+| Area | Change | Files |
+|---|---|---|
+| Web | Browser pop-ups are replaced by an in-app dialog: delete habit, sign out everywhere, restore backup, the admin actions, and two error messages. | `components/ConfirmDialog.tsx`, `lib/useConfirm.tsx`, `App.tsx`, `SettingsView.tsx`, `AdminView.tsx` |
+| Web | The signed-in user is always visible: initial, name and email in the sidebar, name in the phone top bar. Clicking it opens Settings. | `App.tsx`, `styles.css` |
+| Web | The app version is shown beside Sign out (on phones, in Settings → Account). It comes from `version` in `web/package.json`; raise it for each release with `npm version minor --no-git-tag-version`. | `lib/version.ts`, `vite.config.ts` |
+| Web | More space above the password hint in Admin → Add a user. | `styles.css` |
+
 ## 2026-12-23: Vercel + Azure with SQLite, and a one-way sync to LocalDB
 
 **Hosting:** the web app is on Vercel, the API on Azure App Service Free F1, and the database is a SQLite
